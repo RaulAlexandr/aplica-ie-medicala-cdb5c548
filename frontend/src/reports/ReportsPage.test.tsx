@@ -1,6 +1,7 @@
 import TestRenderer, { act } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as reportApi from './api';
+import * as client from '../api/client';
 import { ReportsPage } from './ReportsPage';
 
 const result = (indicator: string): reportApi.ReportResult => ({
@@ -16,6 +17,17 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 afterEach(() => vi.restoreAllMocks());
 
 describe('ReportsPage', () => {
+  it('uses doctor and room choices for report filters', async () => {
+    vi.spyOn(client, 'listDoctors').mockResolvedValue([{ id: 'doctor-1', full_name: 'Dr. Fictiv' }] as never);
+    vi.spyOn(client, 'listRooms').mockResolvedValue([{ id: 'room-1', name: 'Cabinet 1' }] as never);
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => { renderer = TestRenderer.create(<ReportsPage />); await flush(); });
+    expect(renderer.root.findByProps({ 'aria-label': 'Medic' }).type).toBe('select');
+    expect(renderer.root.findByProps({ 'aria-label': 'Cabinet' }).type).toBe('select');
+    expect(renderer.root.findAllByType('option').map(text)).toEqual(expect.arrayContaining(['Dr. Fictiv', 'Cabinet 1']));
+    await act(async () => renderer.unmount());
+  });
+
   it('loads period definitions and values, then reveals source records', async () => {
     const report = vi.spyOn(reportApi, 'getReport').mockImplementation(async indicator => result(indicator));
     const getRecords = vi.spyOn(reportApi, 'getReportRecords').mockResolvedValue({

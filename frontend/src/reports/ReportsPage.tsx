@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { apiErrorMessage } from '../api/client';
+import { useEffect, useState } from 'react';
+import { apiErrorMessage, listDoctors, listRooms } from '../api/client';
 import { getReport, getReportRecords, ReportResult } from './api';
 import './reports.css';
 
@@ -34,6 +34,10 @@ export function ReportsPage() {
   const [records, setRecords] = useState<Record<string, Awaited<ReturnType<typeof getReportRecords>>>>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [doctors, setDoctors] = useState<Awaited<ReturnType<typeof listDoctors>>>([]);
+  const [rooms, setRooms] = useState<Awaited<ReturnType<typeof listRooms>>>([]);
+
+  useEffect(() => { void Promise.all([listDoctors(), listRooms()]).then(([doctorRows, roomRows]) => { setDoctors(doctorRows); setRooms(roomRows); }).catch(err => setError(apiErrorMessage(err))); }, []);
 
   async function loadReports() {
     const start = Date.parse(`${from}T00:00:00Z`);
@@ -78,8 +82,8 @@ export function ReportsPage() {
     <div className="reports-period">
       <label>De la<input type="date" aria-label="De la" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Până la<input type="date" aria-label="Până la" value={to} onChange={e => setTo(e.target.value)} /></label>
-      <label>Medic (UUID opțional)<input aria-label="Medic" value={doctorId} onChange={e => setDoctorId(e.target.value)} /></label>
-      <label>Cabinet (UUID; necesar pentru ocupare)<input aria-label="Cabinet" value={roomId} onChange={e => setRoomId(e.target.value)} /></label>
+      <label>Medic (opțional)<select aria-label="Medic" value={doctorId} onChange={e => setDoctorId(e.target.value)}><option value="">Toți medicii</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.full_name}</option>)}</select></label>
+      <label>Cabinet (necesar pentru ocupare)<select aria-label="Cabinet" value={roomId} onChange={e => setRoomId(e.target.value)}><option value="">Alege cabinetul</option>{rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
       <button type="button" onClick={loadReports} disabled={loading || !from || !to}>{loading ? 'Se încarcă…' : 'Generează raportul'}</button>
     </div>
     <p className="reports-financial-note">Evidență internă, nu raport fiscal.</p>

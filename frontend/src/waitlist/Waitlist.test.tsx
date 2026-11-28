@@ -3,6 +3,18 @@ import * as client from '../api/client';
 function text(n:TestRenderer.ReactTestInstance):string{return n.children.map(c=>typeof c==='string'?c:typeof c==='number'?String(c):text(c)).join('')}
 describe('T16 waitlist screen',()=>{it('shows waitlist, slot candidates workflow and recalls',async()=>{vi.spyOn(client,'getClinic').mockResolvedValue({timezone:'Europe/Bucharest'} as never);vi.spyOn(api,'entries').mockResolvedValue([]);vi.spyOn(api,'recalls').mockResolvedValue([{id:'r1',due_date:'2026-11-20',reason:'Fictiv',status:'pending'}] as never);let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<WaitlistPanel/>)});expect(text(r.root)).toContain('Lista de așteptare');expect(r.root.findAllByType('h3').map(x=>x.children.join(''))).toContain('Rechemări scadente');await act(async()=>r.unmount())})});
 
+it('uses patient, doctor, and room choices instead of ID text fields',async()=>{
+ vi.spyOn(client,'getClinic').mockResolvedValue({timezone:'Europe/Bucharest'} as never);
+ vi.spyOn(client,'listPatients').mockResolvedValue([{id:'p1',first_name:'Ana',last_name:'Fictivă'}] as never);
+ vi.spyOn(client,'listDoctors').mockResolvedValue([{id:'d1',full_name:'Dr. Fictiv'}] as never);
+ vi.spyOn(client,'listRooms').mockResolvedValue([{id:'r1',name:'Cabinet 1'}] as never);
+ vi.spyOn(api,'entries').mockResolvedValue([]);vi.spyOn(api,'recalls').mockResolvedValue([] as never);
+ let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<WaitlistPanel/>);await new Promise(resolve=>setTimeout(resolve,0))});
+ expect(r.root.findAllByType('select')).toHaveLength(3);
+ expect(r.root.findAllByType('option').map(text)).toEqual(expect.arrayContaining(['Ana Fictivă','Dr. Fictiv','Cabinet 1']));
+ await act(async()=>r.unmount());
+});
+
 it('runs slot → candidates → offer → confirmation and renders due recalls',async()=>{
  vi.spyOn(client,'getClinic').mockResolvedValue({timezone:'Europe/Bucharest'} as never);
  const candidate={id:'entry-1',patient_id:'patient-1',desired_service:'Serviciu fictiv',desired_duration_minutes:30,priority:3,status:'active'};
@@ -12,8 +24,8 @@ it('runs slot → candidates → offer → confirmation and renders due recalls'
  const makeOffer=vi.spyOn(api,'offer').mockResolvedValue({id:'offer-1'} as never);
  const confirm=vi.spyOn(api,'confirm').mockResolvedValue({id:'appointment-1'} as never);
  let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<WaitlistPanel/>)});
- const fill=(label:string,value:string)=>{const item=r.root.findAllByType('label').find(x=>text(x).startsWith(label));if(!item)throw new Error(`Missing ${label}`);const input=item.findByType('input');act(()=>input.props.onChange({target:{value}}))};
- fill('Medic ID','doctor-1');fill('Cabinet ID','room-1');fill('Început','2026-11-30T10:00');
+ const fill=(label:string,value:string)=>{const item=r.root.findAllByType('label').find(x=>text(x).startsWith(label));if(!item)throw new Error(`Missing ${label}`);const field=item.findAllByType('input')[0]??item.findByType('select');act(()=>field.props.onChange({target:{value}}))};
+ fill('Medic','doctor-1');fill('Cabinet','room-1');fill('Început','2026-11-30T10:00');
  const searchForm=r.root.findAllByType('form').find(x=>x.props['aria-label']==='Interval liber')!;
  await act(async()=>searchForm.props.onSubmit({preventDefault(){}}));
  expect(find).toHaveBeenCalledWith(expect.objectContaining({doctor_id:'doctor-1',room_id:'room-1',starts_at:expect.any(String)}));
@@ -39,8 +51,8 @@ it('keeps the clinic-local datetime input value and safely converts it on submit
  const invalidForm=r.root.findAllByType('form').find(x=>x.props['aria-label']==='Interval liber')!;
  await act(async()=>invalidForm.props.onSubmit({preventDefault(){}}));
  expect(find).not.toHaveBeenCalled();expect(text(r.root)).toContain('Enter a valid clinic-local date and time.');
- const fill=(label:string,value:string)=>{const item=r.root.findAllByType('label').find(x=>text(x).startsWith(label))!;act(()=>item.findByType('input').props.onChange({target:{value}}))};
- fill('Medic ID','doctor-1');fill('Cabinet ID','room-1');fill('Început','2026-11-23T10:00');
+ const fill=(label:string,value:string)=>{const item=r.root.findAllByType('label').find(x=>text(x).startsWith(label))!;const field=item.findAllByType('input')[0]??item.findByType('select');act(()=>field.props.onChange({target:{value}}))};
+ fill('Medic','doctor-1');fill('Cabinet','room-1');fill('Început','2026-11-23T10:00');
  const form=r.root.findAllByType('form').find(x=>x.props['aria-label']==='Interval liber')!;
  await act(async()=>form.props.onSubmit({preventDefault(){}}));
  expect(find).toHaveBeenCalledWith(expect.objectContaining({starts_at:'2026-11-23T08:00:00.000Z'}));
