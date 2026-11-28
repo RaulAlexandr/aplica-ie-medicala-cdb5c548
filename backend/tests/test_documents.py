@@ -199,7 +199,7 @@ async def test_doctor_uploads_image_with_visit_and_tooth_and_reads_it_back(env):
     async with sessions() as session:
         actions = sorted(await session.scalars(select(AuditEvent.action).where(AuditEvent.entity_type == "clinical_document")))
         access_actions = sorted(await session.scalars(select(AccessLog.action).where(AccessLog.patient_id == pid)))
-    assert actions == ["uploaded"]
+    assert actions == ["downloaded", "uploaded", "viewed"]
     assert access_actions == ["document.download", "document.read", "documents.read"]
 
 

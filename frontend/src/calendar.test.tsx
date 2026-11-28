@@ -362,6 +362,7 @@ describe('planned procedures on appointment creation', () => {
   });
 
   it('allows a deliberate new appointment after the previous form closes on success', async () => {
+    vi.stubGlobal('window', { confirm: () => true });
     const create = vi.spyOn(client, 'createAppointment').mockResolvedValueOnce(createdAppointment).mockResolvedValueOnce({ ...createdAppointment, id: 'appointment-created-2' });
     const renderer = await renderCalendar();
     const newAppointment = () => renderer.root.findAllByType('button').find(button => text(button) === 'New appointment')!;

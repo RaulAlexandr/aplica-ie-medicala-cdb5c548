@@ -131,6 +131,8 @@ describe('form submit guards', () => {
 
   it('creates a room once for a slow double submit and allows a later explicit room creation', async () => {
     vi.spyOn(client, 'listRooms').mockResolvedValue([]);
+    vi.spyOn(client, 'listLocations').mockResolvedValue([{ id: 'location-1', clinic_id: 'clinic-1', name: 'Principal', is_active: true } as never]);
+    vi.spyOn(client, 'getLocationPreferences').mockResolvedValue({ default_location_id: 'location-1', all_locations: true, location_ids: ['location-1'] });
     const pending = deferred<client.Room>();
     const create = vi.spyOn(client, 'createRoom').mockImplementationOnce(() => pending.promise)
       .mockResolvedValueOnce({ ...clinicRoom, name: 'Cabinet Nou' }).mockResolvedValue({ ...clinicRoom, name: 'Cabinet Nou 2' });
@@ -146,8 +148,8 @@ describe('form submit guards', () => {
     await waitFor(() => text(tree.root).includes('Cabinetul există deja.'), 'Room 409 was not shown.');
     expect(tree.root.findAllByType('input')[0].props.value).toBe('Cabinet Nou');
     await act(async () => { submit(form(tree, 'Create room')); });
-    await waitFor(() => text(tree.root).includes('Room created.'), 'Room creation did not report success.');
-    expect(text(tree.root)).toContain('Room created.');
+    await waitFor(() => text(tree.root).includes('Cabinetul a fost creat.'), 'Room creation did not report success.');
+    expect(text(tree.root)).toContain('Cabinetul a fost creat.');
     expect(tree.root.findAllByType('input')[0].props.value).toBe('');
     await setInput(tree, 0, 'Cabinet Nou 2');
     await act(async () => { submit(form(tree, 'Create room')); });

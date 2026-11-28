@@ -29,6 +29,7 @@ from app.database import (
     utcnow,
 )
 from app.inventory.models import InventoryItem, InventoryLocation, InventoryLot, InventoryMovement
+from app.locations.models import ClinicLocation
 from app.main import app
 
 PASSWORD = "correct horse battery staple"
@@ -83,7 +84,8 @@ def rule_body(**overrides):
 async def seed_appointment(sessions, clinic_id, doctor_id, *, created_at=None, appointment_type="Consultație", room_id=None, status="scheduled"):
     async with sessions() as db:
         if room_id is None:
-            room = Room(clinic_id=UUID(clinic_id), name=f"Cabinet {uuid4().hex[:6]}", is_active=True)
+            location_id = await db.scalar(select(ClinicLocation.id).where(ClinicLocation.clinic_id == UUID(clinic_id)))
+            room = Room(clinic_id=UUID(clinic_id), location_id=location_id, name=f"Cabinet {uuid4().hex[:6]}", is_active=True)
             db.add(room)
             await db.flush()
         else:
