@@ -193,7 +193,7 @@ async def test_patient_return_reactivates_only_current_consent_and_preserves_sen
     # A's sent confirmation stays sent; only its SMS reminder is eligible to revive.
     async with sessions() as s:
         outbox = (await s.scalars(select(CommOutbox).where(CommOutbox.appointment_id == appt.id))).all()
-        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id))).all()
+        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id).order_by(CommOutboxEvent.occurred_at, CommOutboxEvent.id))).all()
         appointment_history = (await s.scalars(select(AppointmentHistory).where(AppointmentHistory.appointment_id == appt.id))).all()
     by_key = {(row.patient_id, row.message_type, row.channel): row for row in outbox}
     assert by_key[(patient_a_id, "confirmation", "sms")].status == "sent"
@@ -214,7 +214,7 @@ async def test_patient_return_reactivates_only_current_consent_and_preserves_sen
         await s.commit()
     async with sessions() as s:
         outbox = (await s.scalars(select(CommOutbox).where(CommOutbox.appointment_id == appt.id))).all()
-        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id))).all()
+        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id).order_by(CommOutboxEvent.occurred_at, CommOutboxEvent.id))).all()
     assert len(outbox) == 6
     assert len(events) == 13
     assert next(row for row in outbox if row.id == sent_confirmation.id).attempts == 1
@@ -222,9 +222,20 @@ async def test_patient_return_reactivates_only_current_consent_and_preserves_sen
 
 
 @pytest.mark.asyncio
-async def test_concurrent_real_appointment_syncs_are_serialized_without_duplicate_outbox_events(migrated):
+async def test_concurrent_patient_updates_use_real_lock_without_duplicate_outbox_events(migrated):
     url, name, sessions = migrated
     clinic_id, user_id, (appt,) = await seed(sessions)
+    async with sessions() as s:
+        await service.sync_appointment(s, await s.get(Appointment, appt.id), user_id)
+        patient_b = Patient(clinic_id=clinic_id, first_name="Mihai", last_name="Fictiv", phone="+40700000002", email="mihai@example.com")
+        s.add(patient_b)
+        await s.flush()
+        s.add_all([
+            CommConsent(clinic_id=clinic_id, patient_id=patient_b.id, channel=channel, granted=True, source="in_person", recorded_by_id=user_id)
+            for channel in ("sms", "email")
+        ])
+        await s.commit()
+        patient_a_id, patient_b_id = appt.patient_id, patient_b.id
     locked, release, contender_at_lock = asyncio.Event(), asyncio.Event(), asyncio.Event()
     winner_paused = False
 
@@ -253,13 +264,12 @@ async def test_concurrent_real_appointment_syncs_are_serialized_without_duplicat
     engine = create_async_engine(url, pool_pre_ping=True)
     gated_sessions = async_sessionmaker(engine, expire_on_commit=False, class_=GatedSession)
 
-    async def sync_as(role):
+    async def update_as(role):
         token = _sync_role.set(role)
         try:
             async with gated_sessions() as s:
-                item = await s.scalar(select(Appointment).where(Appointment.id == appt.id).with_for_update())
-                await service.sync_appointment(s, item, user_id)
-                await s.commit()
+                user = await s.get(User, user_id)
+                return await update_appointment(appt.id, AppointmentUpdate(patient_id=patient_b_id), s, user)
         finally:
             _sync_role.reset(token)
 
@@ -279,11 +289,11 @@ async def test_concurrent_real_appointment_syncs_are_serialized_without_duplicat
             await asyncio.sleep(0.025)
         raise AssertionError("Timed out waiting for PostgreSQL to report the contender blocked on a row lock")
 
-    winner = asyncio.create_task(sync_as("winner"))
+    winner = asyncio.create_task(update_as("winner"))
     contender = None
     try:
         await asyncio.wait_for(locked.wait(), SYNC_TIMEOUT)
-        contender = asyncio.create_task(sync_as("contender"))
+        contender = asyncio.create_task(update_as("contender"))
         await wait_for_lock_wait()
         release.set()
         await asyncio.wait_for(asyncio.gather(winner, contender), SYNC_TIMEOUT * 2)
@@ -298,11 +308,31 @@ async def test_concurrent_real_appointment_syncs_are_serialized_without_duplicat
 
     async with sessions() as s:
         outbox = (await s.scalars(select(CommOutbox).where(CommOutbox.appointment_id == appt.id))).all()
-        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id))).all()
-    assert sorted((row.message_type, row.channel) for row in outbox) == [
-        ("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")
+        events = (await s.scalars(select(CommOutboxEvent).where(CommOutboxEvent.clinic_id == clinic_id).order_by(CommOutboxEvent.occurred_at, CommOutboxEvent.id))).all()
+        history = (await s.scalars(select(AppointmentHistory).where(AppointmentHistory.appointment_id == appt.id).order_by(AppointmentHistory.occurred_at, AppointmentHistory.id))).all()
+        final_appointment = await s.get(Appointment, appt.id)
+    assert final_appointment.patient_id == patient_b_id
+    assert len(history) == 2
+    assert [item.action for item in history] == ["updated", "updated"]
+    assert [item.details["previous"]["patient_id"] for item in history] == [str(patient_a_id), str(patient_b_id)]
+    assert sorted((row.patient_id, row.message_type, row.channel) for row in outbox) == [
+        (patient_id, message_type, channel)
+        for patient_id in (patient_a_id, patient_b_id)
+        for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms"))
     ]
-    assert len(events) == 4 and len({row.idempotency_key for row in outbox}) == 4
+    by_key = {(row.patient_id, row.message_type, row.channel): row for row in outbox}
+    assert all(by_key[(patient_a_id, message_type, channel)].status == "cancelled" for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")))
+    assert all(by_key[(patient_b_id, message_type, channel)].status == "pending" for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")))
+    for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")):
+        old_row = by_key[(patient_a_id, message_type, channel)]
+        old_events = [event for event in events if event.outbox_id == old_row.id]
+        assert [(event.from_status, event.to_status, event.reason) for event in old_events] == [
+            (None, "pending", "queued"), ("pending", "cancelled", "patient_changed")
+        ]
+        new_row = by_key[(patient_b_id, message_type, channel)]
+        new_events = [event for event in events if event.outbox_id == new_row.id]
+        assert [(event.from_status, event.to_status, event.reason) for event in new_events] == [(None, "pending", "queued")]
+    assert len(events) == 12 and len({row.idempotency_key for row in outbox}) == 8
 
 
 @pytest.mark.asyncio
