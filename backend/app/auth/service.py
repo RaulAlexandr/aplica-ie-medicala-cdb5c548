@@ -90,8 +90,6 @@ async def authenticate(db: AsyncSession, email: str, password: str, ip_address: 
     recent = (await db.scalars(attempts.order_by(LoginAttempt.attempted_at.desc()).limit(5))).all()
     if len(recent) >= 5:
         verify_password(password, DUMMY_PASSWORD_HASH)
-        db.add(LoginAttempt(email=normalized, ip_address=ip_address, attempted_at=now, succeeded=False))
-        await db.commit()
         return None
     user = await db.scalar(select(User).where(User.email == normalized))
     password_valid = verify_password(password, user.password_hash if user else DUMMY_PASSWORD_HASH)

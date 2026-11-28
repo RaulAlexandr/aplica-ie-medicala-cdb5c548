@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -51,7 +51,7 @@ async def test_login_failures_are_generic_and_lock_after_five(security_client):
     assert len({json.dumps(r.json(), sort_keys=True) for r in [*responses, unknown, blocked]}) == 1
     async with security_client.sessions() as db:
         rows = (await db.scalars(select(LoginAttempt))).all()
-        assert len(rows) == 7 and all(not hasattr(row, "password") for row in rows)
+        assert len(rows) == 6 and all(not hasattr(row, "password") for row in rows)
         failed = [row for row in rows if row.email == "manager@example.com"]
         assert all(row.email == row.email.lower() and row.ip_address == "127.0.0.1" and not row.succeeded for row in failed)
 
@@ -65,6 +65,21 @@ async def test_security_headers_on_success_and_error(security_client):
         assert response.headers["x-frame-options"] == "DENY"
         assert response.headers["referrer-policy"] == "no-referrer"
         assert "strict-transport-security" not in response.headers
+
+
+@pytest.mark.asyncio
+async def test_security_headers_present_on_unhandled_500(security_client):
+    async def fail():
+        raise RuntimeError("synthetic failure")
+    app.add_api_route("/__test_unhandled_500", fail, methods=["GET"])
+    try:
+        response = await security_client.get("/__test_unhandled_500")
+    finally:
+        app.router.routes[:] = [route for route in app.router.routes if getattr(route, "path", None) != "/__test_unhandled_500"]
+    assert response.status_code == 500
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
 
 
 @pytest.mark.asyncio
@@ -215,3 +230,33 @@ async def test_patient_listing_has_constant_query_count(security_client):
     assert len(statements) <= 5
     assert sum("from patients" in statement for statement in statements) == 1
     assert not any("patient_access_log" in statement for statement in statements)
+
+
+@pytest.mark.asyncio
+async def test_auth_token_responses_are_not_cached(security_client):
+    registered = await security_client.post("/api/auth/register", json={"clinic_name": "Clinica", "full_name": "Manager",
+        "email": "cache@example.com", "password": "correct horse battery staple"})
+    assert registered.headers.get("cache-control") == "no-store"
+    logged_in = await security_client.post("/api/auth/login", json={"email": "cache@example.com", "password": "correct horse battery staple"})
+    assert logged_in.headers.get("cache-control") == "no-store"
+    refreshed = await security_client.post("/api/auth/refresh", json={"refresh_token": logged_in.json()["refresh_token"]})
+    assert refreshed.headers.get("cache-control") == "no-store"
+
+
+@pytest.mark.asyncio
+async def test_locked_attempts_do_not_extend_lockout_past_fifteen_minutes(security_client, monkeypatch):
+    from datetime import datetime
+
+    import app.auth.service as auth_service
+
+    await create_user(security_client)
+    now = datetime(2026, 11, 28, 10, tzinfo=UTC)
+    monkeypatch.setattr(auth_service, "utcnow", lambda: now)
+    for _ in range(5):
+        await security_client.post("/api/auth/login", json={"email": "manager@example.com", "password": "wrong"})
+    for minute in range(10, 15):
+        monkeypatch.setattr(auth_service, "utcnow", lambda minute=minute: now + timedelta(minutes=minute))
+        await security_client.post("/api/auth/login", json={"email": "manager@example.com", "password": "wrong"})
+    monkeypatch.setattr(auth_service, "utcnow", lambda: now + timedelta(minutes=16))
+    unlocked = await security_client.post("/api/auth/login", json={"email": "manager@example.com", "password": "correct horse battery staple"})
+    assert unlocked.status_code == 200
