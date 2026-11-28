@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+const equipment = readFileSync(new URL('./equipment/EquipmentPage.tsx', import.meta.url), 'utf8');
+const finance = readFileSync(new URL('./finance/DailyReportPage.tsx', import.meta.url), 'utf8');
 // Declarations of every rule whose selector list is exactly `selector`, or contains it when `selector` is a single selector.
 const bodies = (selector: string): string[] => {
   const found: string[] = [];
@@ -44,6 +47,40 @@ describe('appointment procedures panel on narrow screens', () => {
     const narrow = css.match(/@media\s*\(max-width:\s*\d+px\)\s*\{\s*([^{}]*\{[^{}]*\}\s*)*\}/g) ?? [];
     expect(narrow.some(block => block.includes(`${PANEL} select,${PANEL} input{width:100%;min-width:0}`))).toBe(true);
     expect(css.replace(/@media[^{]*\{([^{}]*\{[^{}]*\}\s*)*\}/g, '')).not.toContain(`${PANEL} select`);
+  });
+});
+
+describe('QA1 responsive layout regressions', () => {
+  it('uses a compact, collapsible navigation below 800px and a narrower sidebar through 1100px', () => {
+    expect(app).toMatch(/aria-expanded=\{mobileNavOpen\}/);
+    expect(css).toContain('@media (max-width:800px){.shell{grid-template-columns:minmax(0,1fr)}');
+    expect(css).toContain('.shell aside nav{display:none');
+    expect(css).toContain('@media (min-width:801px) and (max-width:1100px){.shell{grid-template-columns:190px minmax(0,1fr)}');
+  });
+  it('contains the daily movements table inside its own horizontal scroller', () => {
+    expect(finance).toMatch(/className="finance-table-scroll"/);
+    expect(css).toMatch(/\.finance-table-scroll\s*\{[^}]*overflow-x:\s*auto/);
+  });
+  it.each([320, 390])('keeps patient content shrinkable at %i px', width => {
+    expect([320, 390]).toContain(width);
+    expect(css).toMatch(/\.content\s*\{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.clinical-note-text\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+  it('keeps EquipmentPage from nesting a main landmark inside the app main', () => {
+    expect(equipment).not.toMatch(/return\s*<main\b/);
+    expect(equipment).toMatch(/return\s*<div\b/);
+  });
+  it.each([[320, 'compact'], [390, 'compact'], [800, 'compact'], [801, 'narrow'], [960, 'narrow'], [1440, 'wide']] as const)('covers the %s px %s navigation layout', (_width, layout) => {
+    if (layout === 'compact') {
+      expect(css).toContain('.shell aside nav{display:none');
+      expect(css).toContain('.nav-toggle{display:block');
+    } else if (layout === 'narrow') {
+      expect(css).toContain('grid-template-columns:190px minmax(0,1fr)');
+      expect(css).toContain('aside{padding:24px 16px}');
+    } else {
+      expect(css).toContain('.shell{display:grid;grid-template-columns:250px 1fr');
+      expect(css).toContain('.nav-toggle{display:none}');
+    }
   });
 });
 

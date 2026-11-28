@@ -56,12 +56,14 @@ function Auth({ onDone }: { onDone: () => void }) {
 }
 
 function Layout({ user, children, onLogout }: { user: User; children: ReactNode; onLogout: () => Promise<void> }) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   return <div className="shell">
     <aside>
       <p className="eyebrow">DENTACARE</p>
       <h2>{user.full_name}</h2>
       <p className="role">{user.role.replace('_', ' ')}</p>
-      <nav>
+      <button className="nav-toggle" aria-expanded={mobileNavOpen} aria-controls="primary-navigation" onClick={() => setMobileNavOpen(open => !open)}>Meniu</button>
+      <nav id="primary-navigation" className={mobileNavOpen ? 'is-open' : ''}>
         <Link to="/">Overview</Link>
         {staffRoles.includes(user.role) && <Link to="/patients">Patients</Link>}
         {staffRoles.includes(user.role) && <Link to="/appointments">Appointments</Link>}
