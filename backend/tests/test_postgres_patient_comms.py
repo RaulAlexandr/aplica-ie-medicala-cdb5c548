@@ -315,11 +315,11 @@ async def test_concurrent_patient_updates_use_real_lock_without_duplicate_outbox
     assert len(history) == 2
     assert [item.action for item in history] == ["updated", "updated"]
     assert [item.details["previous"]["patient_id"] for item in history] == [str(patient_a_id), str(patient_b_id)]
-    assert sorted((row.patient_id, row.message_type, row.channel) for row in outbox) == [
+    assert sorted((row.patient_id, row.message_type, row.channel) for row in outbox) == sorted(
         (patient_id, message_type, channel)
         for patient_id in (patient_a_id, patient_b_id)
         for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms"))
-    ]
+    )
     by_key = {(row.patient_id, row.message_type, row.channel): row for row in outbox}
     assert all(by_key[(patient_a_id, message_type, channel)].status == "cancelled" for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")))
     assert all(by_key[(patient_b_id, message_type, channel)].status == "pending" for message_type, channel in (("confirmation", "email"), ("confirmation", "sms"), ("reminder", "email"), ("reminder", "sms")))
