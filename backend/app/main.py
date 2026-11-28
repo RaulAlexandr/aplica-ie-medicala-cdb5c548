@@ -116,7 +116,8 @@ async def security_and_patient_access(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     if (request.url.path.startswith("/api/")
-            and (request.url.path in {"/api/auth/register", "/api/auth/login", "/api/auth/refresh"}
+            and (request.url.path in {"/api/auth/register", "/api/auth/login", "/api/auth/refresh",
+                                     "/api/portal/auth/login", "/api/portal/auth/refresh"}
                  or request.headers.get("authorization", "").lower().startswith("bearer "))
             and "no-store" not in response.headers.get("Cache-Control", "").lower()):
         response.headers["Cache-Control"] = "no-store"
