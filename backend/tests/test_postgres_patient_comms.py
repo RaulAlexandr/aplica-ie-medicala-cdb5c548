@@ -126,7 +126,7 @@ async def test_same_event_from_many_connections_queues_one_message(migrated):
 async def test_unique_key_is_enforced_by_the_database(migrated):
     _url, _name, sessions = migrated
     clinic_id, _user_id, (appt,) = await seed(sessions)
-    key = service.idempotency_key(appt.id, "reminder", "sms", appt.starts_at)
+    key = service.idempotency_key(appt.id, appt.patient_id, "reminder", "sms", appt.starts_at)
     async with sessions() as s:
         for _ in range(2):
             s.add(CommOutbox(clinic_id=clinic_id, patient_id=appt.patient_id, appointment_id=appt.id, message_type="reminder", channel="sms", appointment_starts_at=appt.starts_at, idempotency_key=key, status="pending", scheduled_for=datetime.now(UTC)))

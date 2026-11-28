@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.comms import adapters
 from app.comms.models import CommOutbox
-from app.comms.service import process_due
+from app.comms.service import process_due, sync_appointment
 from app.database import Appointment, Base, Patient, User, get_db
-from app.feedback.models import FeedbackRequest, PatientFeedback
+from app.feedback.models import Campaign, FeedbackRequest, PatientFeedback
 from app.feedback.router import CampaignFilter, _preview
 from app.feedback.service import (
     campaign_unsubscribe_token,
@@ -170,6 +170,33 @@ async def test_campaign_launch_is_idempotent_and_unsubscribe_does_not_revoke_app
         await process_due(db, now=datetime.now(UTC) + timedelta(minutes=1))
         rows = list((await db.scalars(select(CommOutbox).where(CommOutbox.message_type == "campaign"))).all())
         assert len(rows) == 1 and rows[0].status == "cancelled" and rows[0].reason == "campaign_unsubscribed"
+
+
+@pytest.mark.asyncio
+async def test_appointment_sync_does_not_cancel_or_reassign_t26_campaign_message(ctx):
+    client, sessions = ctx
+    headers, manager, room, patient = await setup(client, "t26-isolation@example.com")
+    second_patient = (await client.post("/api/patients", headers=headers, json={"first_name": "Mara", "last_name": "Altă", "phone": "+40700000002", "email": "mara@example.com"})).json()
+    appt_data = await book(client, headers, manager, room, patient)
+    async with sessions() as db:
+        appt = await db.get(Appointment, appt_data["id"])
+        campaign = Campaign(clinic_id=manager["clinic_id"], name="Test", filter_type="no_future_appointment", template_type="campaign", scheduled_for=datetime.now(UTC), created_by_id=manager["id"])
+        db.add(campaign)
+        await db.flush()
+        message = CommOutbox(clinic_id=appt.clinic_id, patient_id=appt.patient_id, appointment_id=appt.id, campaign_id=campaign.id, message_type="campaign", channel="sms", appointment_starts_at=appt.starts_at, idempotency_key=f"campaign:{campaign.id}:{patient['id']}", status="pending", scheduled_for=datetime.now(UTC), attempts=0)
+        db.add(message)
+        await db.flush()
+        previous = {"status": appt.status, "starts_at": appt.starts_at.isoformat(), "patient_id": str(appt.patient_id)}
+        appt.patient_id = second_patient["id"]
+        await sync_appointment(db, appt, None, previous)
+        previous = {"status": appt.status, "starts_at": appt.starts_at.isoformat(), "patient_id": str(appt.patient_id)}
+        appt.starts_at += timedelta(days=1)
+        await sync_appointment(db, appt, None, previous)
+        previous = {"status": appt.status, "starts_at": appt.starts_at.isoformat(), "patient_id": str(appt.patient_id)}
+        appt.status = "cancelled"
+        await sync_appointment(db, appt, None, previous)
+        await db.flush()
+        assert message.status == "pending" and str(message.patient_id) == patient["id"]
 
 
 @pytest.mark.asyncio

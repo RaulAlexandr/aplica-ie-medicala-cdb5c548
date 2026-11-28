@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.service import require_roles
@@ -54,6 +54,8 @@ class TemplateIn(BaseModel):
 
     @model_validator(mode="after")
     def only_allowed_variables(self) -> TemplateIn:
+        if any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in self.subject):
+            raise ValueError("Subiectul nu poate conține caractere de control")
         problems = service.template_problems(self.subject, self.body)
         if problems:
             raise ValueError(f"Variabile nepermise în șablon: {', '.join(problems)}. Permise: {', '.join(service.ALLOWED_VARIABLES)}")
@@ -118,7 +120,7 @@ async def _messages(db: AsyncSession, rows: list[CommOutbox], names: dict[UUID, 
 @router.get("/patients/{patient_id}/comms/consents", response_model=ConsentsOut)
 async def get_consents(patient_id: UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))):
     await _patient_or_404(db, user, patient_id)
-    rows = (await db.execute(select(CommConsent, User.full_name).join(User, User.id == CommConsent.recorded_by_id).where(CommConsent.clinic_id == user.clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at.desc(), CommConsent.id.desc()))).all()
+    rows = (await db.execute(select(CommConsent, User.full_name).join(User, User.id == CommConsent.recorded_by_id).where(CommConsent.clinic_id == user.clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at.desc(), CommConsent.recorded_order.desc(), CommConsent.id.desc()))).all()
     history = [ConsentOut(id=c.id, channel=c.channel, granted=c.granted, source=c.source, recorded_by_id=c.recorded_by_id, recorded_by=name, recorded_at=c.recorded_at) for c, name in rows]
     current: dict[str, ConsentOut | None] = {channel: None for channel in CHANNELS}
     for item in reversed(history):  # oldest first, so the newest overwrites
@@ -128,8 +130,11 @@ async def get_consents(patient_id: UUID, db: AsyncSession = Depends(get_db), use
 
 @router.post("/patients/{patient_id}/comms/consents", response_model=ConsentOut, status_code=201)
 async def record_consent(patient_id: UUID, payload: ConsentIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*RECORD_CONSENT))):
-    await _patient_or_404(db, user, patient_id)
-    row = CommConsent(clinic_id=user.clinic_id, patient_id=patient_id, channel=payload.channel, granted=payload.granted, source=payload.source, recorded_by_id=user.id)
+    patient = await db.scalar(select(Patient).where(Patient.id == patient_id, Patient.clinic_id == user.clinic_id).with_for_update())
+    if not patient:
+        raise HTTPException(404, "Patient not found")
+    latest_order = await db.scalar(select(func.max(CommConsent.recorded_order)).where(CommConsent.clinic_id == user.clinic_id, CommConsent.patient_id == patient_id, CommConsent.channel == payload.channel))
+    row = CommConsent(clinic_id=user.clinic_id, patient_id=patient_id, channel=payload.channel, granted=payload.granted, source=payload.source, recorded_by_id=user.id, recorded_order=(latest_order or 0) + 1)
     db.add(row)
     await db.commit()
     return ConsentOut(id=row.id, channel=row.channel, granted=row.granted, source=row.source, recorded_by_id=user.id, recorded_by=user.full_name, recorded_at=row.recorded_at)

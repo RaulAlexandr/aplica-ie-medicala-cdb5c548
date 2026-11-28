@@ -33,6 +33,7 @@ class CommConsent(Base):
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     recorded_by_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    recorded_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     __table_args__ = (
         CheckConstraint("channel IN ('sms','email')", name="ck_comm_consents_channel"),
         Index("ix_comm_consents_patient_channel", "patient_id", "channel", "recorded_at"),

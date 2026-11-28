@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.comms.models import CHANNELS, CommConsent, CommOutbox
-from app.comms.service import defer_quiet, enqueue, utc
+from app.comms.service import defer_quiet, enqueue, idempotency_key
 from app.config import settings as app_settings
 from app.database import Appointment, Clinic, Patient, utcnow
 from app.feedback.models import CampaignPreference, FeedbackRequest, FeedbackSettings
@@ -37,7 +37,7 @@ async def get_settings(db: AsyncSession, clinic_id: UUID) -> FeedbackSettings:
 
 
 async def _eligible_channels(db: AsyncSession, clinic_id: UUID, patient_id: UUID) -> list[str]:
-    rows = (await db.scalars(select(CommConsent).where(CommConsent.clinic_id == clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at.desc(), CommConsent.id.desc()))).all()
+    rows = (await db.scalars(select(CommConsent).where(CommConsent.clinic_id == clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at.desc(), CommConsent.recorded_order.desc(), CommConsent.id.desc()))).all()
     current = {}
     for row in rows:
         current.setdefault(row.channel, row)
@@ -72,7 +72,7 @@ async def schedule_visit_messages(db: AsyncSession, appt: Appointment) -> None:
     scheduled = defer_quiet(utcnow() + timedelta(minutes=cfg.delay_minutes), zone, (await _comms_settings(db, appt.clinic_id)).quiet_start, (await _comms_settings(db, appt.clinic_id)).quiet_end)
     if token:
         new = await enqueue(db, appt, "feedback_request", channel, scheduled, None)
-        row = await db.scalar(select(CommOutbox).where(CommOutbox.idempotency_key == f"{appt.id}:feedback_request:{channel}:{utc(appt.starts_at).strftime('%Y%m%dT%H%M%SZ')}"))
+        row = await db.scalar(select(CommOutbox).where(CommOutbox.idempotency_key == idempotency_key(appt.id, appt.patient_id, "feedback_request", channel, appt.starts_at)))
         if row:
             if row.status == "pending":
                 row.body = "[feedback-link]"
@@ -80,7 +80,7 @@ async def schedule_visit_messages(db: AsyncSession, appt: Appointment) -> None:
                 req.outbox_id = row.id
     if cfg.review_enabled and cfg.review_url:
         await enqueue(db, appt, "review_invitation", channel, scheduled, None)
-        row = await db.scalar(select(CommOutbox).where(CommOutbox.idempotency_key == f"{appt.id}:review_invitation:{channel}:{utc(appt.starts_at).strftime('%Y%m%dT%H%M%SZ')}"))
+        row = await db.scalar(select(CommOutbox).where(CommOutbox.idempotency_key == idempotency_key(appt.id, appt.patient_id, "review_invitation", channel, appt.starts_at)))
         if row:
             row.body = cfg.review_url
 
