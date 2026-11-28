@@ -91,7 +91,7 @@ async def export_patient(patient_id: UUID, user: User = Depends(require_roles("c
             if not (model is ClinicalDocument and column.key == "storage_key")} for row in rows.values()]
     docs = (await db.scalars(select(ClinicalDocument).where(ClinicalDocument.patient_id == patient_id,
         ClinicalDocument.clinic_id == user.clinic_id))).all()
-    data["documents_index"] = [{"id": str(doc.id), "file_name": doc.file_name, "sha256": doc.sha256,
+    data["documents_index"] = [{"id": str(doc.id), "file_name": doc.original_filename, "sha256": doc.sha256,
         "size_bytes": doc.size_bytes, "content_type": doc.content_type} for doc in docs]
     return {"schema": "dentacare.patient-export.v1", "exported_at": utcnow().isoformat(),
         "patient_id": str(patient_id), "data": data}
