@@ -28,7 +28,7 @@ ALLOWED_VARIABLES = ("prenume", "data", "ora", "medic", "clinica", "telefon_clin
 ACTIVE_FOR_MESSAGES = {"scheduled", "confirmed"}
 CLOSING_STATUSES = {"arrived", "in_progress", "completed", "no_show"}
 # A cancelled message with one of these reasons comes back if the appointment becomes active again unchanged.
-REVIVABLE_REASONS = {"appointment_cancelled", "appointment_closed"}
+REVIVABLE_REASONS = {"appointment_cancelled", "appointment_closed", "rescheduled", "patient_changed"}
 PENDING_TYPES = ("confirmation", "reminder", "reschedule")
 DEFAULTS: dict[str, tuple[str, str]] = {
     "confirmation": ("Programare confirmată – {clinica}", "Bună, {prenume}! Programarea ta la {clinica} este confirmată pentru {data}, ora {ora}, cu {medic}. Telefon clinică: {telefon_clinica}."),
@@ -89,7 +89,7 @@ async def get_settings(db: AsyncSession, clinic_id: UUID) -> CommSettings:
 
 
 async def current_consents(db: AsyncSession, clinic_id: UUID, patient_id: UUID) -> dict[str, CommConsent]:
-    rows = (await db.scalars(select(CommConsent).where(CommConsent.clinic_id == clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at, CommConsent.id))).all()
+    rows = (await db.scalars(select(CommConsent).where(CommConsent.clinic_id == clinic_id, CommConsent.patient_id == patient_id).order_by(CommConsent.recorded_at, CommConsent.recorded_order, CommConsent.id))).all()
     return {row.channel: row for row in rows}  # the newest row wins
 
 
@@ -110,8 +110,8 @@ def defer_quiet(when: datetime, zone: ZoneInfo, quiet_start: time, quiet_end: ti
 
 
 # ---------------------------------------------------------------- outbox
-def idempotency_key(appointment_id: UUID, message_type: str, channel: str, starts_at: datetime) -> str:
-    return f"{appointment_id}:{message_type}:{channel}:{utc(starts_at).strftime('%Y%m%dT%H%M%SZ')}"
+def idempotency_key(appointment_id: UUID, patient_id: UUID, message_type: str, channel: str, starts_at: datetime) -> str:
+    return f"{appointment_id}:{patient_id}:{message_type}:{channel}:{utc(starts_at).strftime('%Y%m%dT%H%M%SZ')}"
 
 
 def _event(db: AsyncSession, row_id: UUID, clinic_id: UUID, previous: str | None, new: str, reason: str | None, actor_id: UUID | None) -> None:
@@ -119,9 +119,9 @@ def _event(db: AsyncSession, row_id: UUID, clinic_id: UUID, previous: str | None
 
 
 async def enqueue(db: AsyncSession, appt: Appointment, message_type: str, channel: str, scheduled_for: datetime, actor_id: UUID | None) -> bool:
-    """Idempotent insert keyed on (appointment, type, channel, start). True when a new/revived message was queued."""
+    """Idempotent insert keyed on (appointment, patient, type, channel, start)."""
     starts = utc(appt.starts_at)
-    key = idempotency_key(appt.id, message_type, channel, starts)
+    key = idempotency_key(appt.id, appt.patient_id, message_type, channel, starts)
     row_id, now = uuid4(), utcnow()
     values = {"id": row_id, "clinic_id": appt.clinic_id, "patient_id": appt.patient_id, "appointment_id": appt.id, "message_type": message_type, "channel": channel, "appointment_starts_at": starts, "idempotency_key": key, "status": "pending", "scheduled_for": scheduled_for, "attempts": 0, "created_at": now, "updated_at": now}
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
@@ -137,8 +137,11 @@ async def enqueue(db: AsyncSession, appt: Appointment, message_type: str, channe
     return False
 
 
-async def _cancel_pending(db: AsyncSession, appt: Appointment, reason: str, actor_id: UUID | None, keep_start: datetime | None = None) -> int:
-    rows = (await db.scalars(select(CommOutbox).where(CommOutbox.appointment_id == appt.id, CommOutbox.clinic_id == appt.clinic_id, CommOutbox.status == "pending", CommOutbox.message_type.in_(PENDING_TYPES)).with_for_update())).all()
+async def _cancel_pending(db: AsyncSession, appt: Appointment, reason: str, actor_id: UUID | None, keep_start: datetime | None = None, patient_id: UUID | None = None, message_types: tuple[str, ...] = PENDING_TYPES) -> int:
+    query = select(CommOutbox).where(CommOutbox.appointment_id == appt.id, CommOutbox.clinic_id == appt.clinic_id, CommOutbox.status == "pending", CommOutbox.message_type.in_(message_types))
+    if patient_id is not None:
+        query = query.where(CommOutbox.patient_id == patient_id)
+    rows = (await db.scalars(query.with_for_update())).all()
     count = 0
     for row in rows:
         if keep_start is not None and utc(row.appointment_starts_at) == keep_start:
@@ -149,7 +152,7 @@ async def _cancel_pending(db: AsyncSession, appt: Appointment, reason: str, acto
     return count
 
 
-async def _schedule(db: AsyncSession, appt: Appointment, lead_type: str, actor_id: UUID | None) -> None:
+async def _schedule(db: AsyncSession, appt: Appointment, lead_type: str, actor_id: UUID | None, require_consent: bool = False) -> None:
     """Queue the lead message (confirmation or reschedule) and the reminder for an active, future appointment."""
     if appt.status not in ACTIVE_FOR_MESSAGES:
         return
@@ -158,7 +161,10 @@ async def _schedule(db: AsyncSession, appt: Appointment, lead_type: str, actor_i
     if starts <= now:
         return  # past appointments get nothing
     reminder_at = starts - timedelta(hours=cfg.reminder_hours)
+    consents = await current_consents(db, appt.clinic_id, appt.patient_id) if require_consent else None
     for channel in CHANNELS:
+        if consents is not None and (channel not in consents or not consents[channel].granted):
+            continue
         await enqueue(db, appt, lead_type, channel, defer_quiet(now, zone, cfg.quiet_start, cfg.quiet_end), actor_id)
         if reminder_at > now:  # a reminder time already gone is skipped, not sent late next to the confirmation
             await enqueue(db, appt, "reminder", channel, defer_quiet(reminder_at, zone, cfg.quiet_start, cfg.quiet_end), actor_id)
@@ -172,6 +178,11 @@ async def sync_appointment(db: AsyncSession, appt: Appointment, actor_id: UUID |
         return
     old_status, old_start = previous.get("status"), utc(datetime.fromisoformat(previous["starts_at"]))
     new_start = utc(appt.starts_at)
+    old_patient_id = UUID(previous["patient_id"]) if previous.get("patient_id") else appt.patient_id
+    if old_patient_id != appt.patient_id:
+        await _cancel_pending(db, appt, "patient_changed", actor_id, patient_id=old_patient_id, message_types=(*PENDING_TYPES, "cancellation"))
+        await _schedule(db, appt, "confirmation", actor_id, require_consent=True)
+        return
     if appt.status != old_status:
         if appt.status == "cancelled":
             await _cancel_pending(db, appt, "appointment_cancelled", actor_id)
@@ -188,6 +199,7 @@ async def sync_appointment(db: AsyncSession, appt: Appointment, actor_id: UUID |
                 await schedule_visit_messages(db, appt)
             return
         if old_status in {"cancelled", "no_show"} and appt.status in ACTIVE_FOR_MESSAGES:
+            await _cancel_pending(db, appt, "appointment_reactivated", actor_id, message_types=("cancellation",))
             await _schedule(db, appt, "confirmation", actor_id)
             return
     if new_start != old_start and appt.status in ACTIVE_FOR_MESSAGES:
@@ -217,6 +229,8 @@ async def _process_row(db: AsyncSession, row: CommOutbox, now: datetime) -> str:
             return await _cancel_row(db, row, "superseded")
         if utc(appt.starts_at) <= now:
             return await _cancel_row(db, row, "expired")
+    if row.message_type == "cancellation" and (not appt or appt.status != "cancelled"):
+        return await _cancel_row(db, row, "appointment_reactivated")
     feedback_request = None
     if row.message_type == "feedback_request":
         from app.feedback.models import FeedbackRequest

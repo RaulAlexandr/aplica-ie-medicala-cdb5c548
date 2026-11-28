@@ -1,5 +1,6 @@
 """T15 patient communication v1 (simulated adapter): consent, templates, outbox rules, queue, roles, isolation."""
 from datetime import UTC, date, datetime, time, timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -271,6 +272,20 @@ async def test_reinstated_appointment_gets_its_reminder_back(ctx):
 
 
 @pytest.mark.asyncio
+async def test_reinstating_appointment_cancels_pending_cancellation_notice(ctx):
+    client, sessions, _ = ctx
+    e = await env(client, "t15-reinstate-cancel@example.com")
+    await consent(client, e, "sms")
+    appt = await book(client, e, local(in_days(14)))
+    await client.patch(f"/api/appointments/{appt['id']}/status", headers=e["h"], json={"status": "cancelled"})
+    await client.patch(f"/api/appointments/{appt['id']}/status", headers=e["h"], json={"status": "scheduled"})
+    cancellation = next(r for r in await rows(sessions, appt["id"], message_type="cancellation", channel="sms"))
+    assert cancellation.status == "cancelled" and cancellation.reason == "appointment_reactivated"
+    await run(sessions, utc(local(in_days(13), 12)))
+    assert next(r for r in await rows(sessions, appt["id"], message_type="cancellation", channel="sms")).status == "cancelled"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("path", ["reschedule", "patch"])
 async def test_reschedule_replaces_the_old_reminder_and_sends_a_reschedule_message(ctx, path):
     client, sessions, _ = ctx
@@ -291,6 +306,117 @@ async def test_reschedule_replaces_the_old_reminder_and_sends_a_reschedule_messa
     assert not [r for r in await rows(sessions, appt["id"], channel="sms") if r.status == "sent" and r.message_type == "reminder"]
     again = await client.post(f"/api/appointments/{appt['id']}/reschedule", headers=e["h"], json=body)
     assert again.status_code == 200 and len(await rows(sessions, appt["id"], channel="sms")) == len(found)  # same time: nothing new
+
+
+@pytest.mark.asyncio
+async def test_rescheduling_back_to_original_slot_revives_its_reminder(ctx):
+    client, sessions, _ = ctx
+    e = await env(client, "t15-resched-back@example.com")
+    first, second = local(in_days(14)), local(in_days(16), 15)
+    appt = await book(client, e, first)
+    for slot in (second, first):
+        response = await client.post(f"/api/appointments/{appt['id']}/reschedule", headers=e["h"], json={"local_start": slot.replace(tzinfo=None).isoformat(), "timezone_fold": 0})
+        assert response.status_code == 200, response.text
+    reminders = [r for r in await rows(sessions, appt["id"], message_type="reminder", channel="sms") if utc(r.appointment_starts_at) == utc(first)]
+    assert len(reminders) == 1 and reminders[0].status == "pending"
+    assert next(r for r in await rows(sessions, appt["id"], message_type="reminder", channel="sms") if utc(r.appointment_starts_at) == utc(second)).status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_changing_appointment_patient_moves_messages_only_with_new_patient_consent(ctx):
+    client, sessions, _ = ctx
+    e = await env(client, "t15-patient-change@example.com")
+    await consent(client, e, "sms")
+    appt = await book(client, e, local(in_days(14)))
+    unconsented = (await client.post("/api/patients", headers=e["h"], json={"first_name": "Mara", "last_name": "Fără acord", "phone": "+40700000002", "email": "mara@example.com"})).json()
+    response = await client.patch(f"/api/appointments/{appt['id']}", headers=e["h"], json={"patient_id": unconsented["id"]})
+    assert response.status_code == 200, response.text
+    assert not await rows(sessions, appt["id"], patient_id=UUID(unconsented["id"]))
+    new_patient = (await client.post("/api/patients", headers=e["h"], json={"first_name": "Mara", "last_name": "Cu acord", "phone": "+40700000003", "email": "mara-consented@example.com"})).json()
+    await client.post(f"/api/patients/{new_patient['id']}/comms/consents", headers=e["h"], json={"channel": "sms", "granted": True, "source": "in_person"})
+    changed = await client.patch(f"/api/appointments/{appt['id']}", headers=e["h"], json={"patient_id": new_patient["id"]})
+    assert changed.status_code == 200, changed.text
+    old_rows = await rows(sessions, appt["id"], patient_id=UUID(e["patient"]["id"]))
+    assert not await rows(sessions, appt["id"], patient_id=UUID(unconsented["id"]))
+    new_rows = await rows(sessions, appt["id"], patient_id=UUID(new_patient["id"]))
+    assert old_rows and all(r.status == "cancelled" and r.reason == "patient_changed" for r in old_rows)
+    assert {(r.message_type, r.channel, r.status) for r in new_rows} == {("confirmation", "sms", "pending"), ("reminder", "sms", "pending")}
+    assert all(r.patient_id == UUID(new_patient["id"]) for r in new_rows)
+
+
+@pytest.mark.asyncio
+async def test_reassigning_patient_back_revives_only_unsent_consented_messages(ctx):
+    client, sessions, _ = ctx
+    original = await env(client, "t15-patient-return@example.com")
+    await consent(client, original, "sms")
+    appointment = await book(client, original, local(in_days(14)))
+    await run(sessions, datetime.now(UTC) + timedelta(minutes=1))
+    original_rows = await rows(sessions, appointment["id"], patient_id=UUID(original["patient"]["id"]))
+    sent_confirmation = next(r for r in original_rows if r.message_type == "confirmation" and r.channel == "sms")
+    assert sent_confirmation.status == "sent" and sent_confirmation.attempts == 1
+
+    returning_patient = (await client.post("/api/patients", headers=original["h"], json={
+        "first_name": "Pacient", "last_name": "Intermediar", "phone": "+40700000098", "email": "intermediar@example.com",
+    })).json()
+    await consent(client, {**original, "patient": returning_patient}, "email")
+    to_b = await client.patch(f"/api/appointments/{appointment['id']}", headers=original["h"],
+        json={"patient_id": returning_patient["id"]})
+    assert to_b.status_code == 200, to_b.text
+    b_rows = await rows(sessions, appointment["id"], patient_id=UUID(returning_patient["id"]))
+    assert {(r.message_type, r.channel, r.status) for r in b_rows} == {
+        ("confirmation", "email", "pending"), ("reminder", "email", "pending"),
+    }
+
+    to_a = await client.patch(f"/api/appointments/{appointment['id']}", headers=original["h"],
+        json={"patient_id": original["patient"]["id"]})
+    assert to_a.status_code == 200, to_a.text
+    b_rows = await rows(sessions, appointment["id"], patient_id=UUID(returning_patient["id"]))
+    async with sessions() as db:
+        item = await db.get(Appointment, appointment["id"])
+        previous = {"status": item.status, "starts_at": item.starts_at.isoformat(), "patient_id": str(item.patient_id)}
+        await service.sync_appointment(db, item, None, previous)
+        await db.commit()
+
+    a_rows = await rows(sessions, appointment["id"], patient_id=UUID(original["patient"]["id"]))
+    a_confirmations = [r for r in a_rows if r.message_type == "confirmation" and r.channel == "sms"]
+    a_reminders = [r for r in a_rows if r.message_type == "reminder" and r.channel == "sms"]
+    assert len(a_confirmations) == 1 and a_confirmations[0].status == "sent" and a_confirmations[0].attempts == 1
+    assert len(a_reminders) == 1 and a_reminders[0].status == "pending"
+    assert not any(r.channel == "email" and r.status == "pending" for r in a_rows)
+    assert all(r.status == "cancelled" and r.reason == "patient_changed" for r in b_rows)
+    async with sessions() as db:
+        transitions = list((await db.scalars(select(CommOutboxEvent).where(
+            CommOutboxEvent.outbox_id == a_reminders[0].id).order_by(CommOutboxEvent.occurred_at, CommOutboxEvent.id))).all())
+    assert [(row.from_status, row.to_status, row.reason) for row in transitions] == [
+        (None, "pending", "queued"), ("pending", "cancelled", "patient_changed"),
+        ("cancelled", "pending", "revived"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_equal_timestamp_consent_uses_recorded_order_instead_of_uuid(ctx):
+    from app.comms.models import CommConsent
+    from app.feedback.service import _eligible_channels
+
+    client, sessions, _ = ctx
+    e = await env(client, "t15-consent-order@example.com")
+    await consent(client, e, "sms", True)
+    await consent(client, e, "sms", False)
+    await book(client, e, local(in_days(14)))
+    async with sessions() as db:
+        rows_for_patient = list((await db.scalars(select(CommConsent).where(CommConsent.patient_id == e["patient"]["id"]))).all())
+        stamp = rows_for_patient[0].recorded_at
+        grant = next(row for row in rows_for_patient if row.granted)
+        withdraw = next(row for row in rows_for_patient if not row.granted)
+        grant.id, withdraw.id = UUID("ffffffff-ffff-ffff-ffff-ffffffffffff"), UUID("00000000-0000-0000-0000-000000000001")
+        grant.recorded_at = withdraw.recorded_at = stamp
+        await db.flush()
+        result = await service.current_consents(db, UUID(e["me"]["clinic_id"]), UUID(e["patient"]["id"]))
+        assert result["sms"].granted is False
+        assert await _eligible_channels(db, UUID(e["me"]["clinic_id"]), UUID(e["patient"]["id"])) == []
+        await db.commit()
+    current = await client.get(f"/api/patients/{e['patient']['id']}/comms/consents", headers=e["h"])
+    assert current.status_code == 200 and current.json()["current"]["sms"]["granted"] is False
 
 
 @pytest.mark.asyncio
@@ -346,6 +472,9 @@ async def test_templates_are_versioned_validated_and_used_in_the_message(ctx):
     for bad in ("Salut {diagnostic}", "Salut {prenume", "Alergie {alergii}", "x}"):
         r = await client.put("/api/comms/templates/reminder", headers=e["h"], json={"subject": "Reminder", "body": bad})
         assert r.status_code == 422, bad
+    for subject in ("Confirmare\rBcc: atacator@example.test", "Confirmare\nBcc: atacator@example.test"):
+        response = await client.put("/api/comms/templates/reminder", headers=e["h"], json={"subject": subject, "body": "ok"})
+        assert response.status_code == 422, repr(subject)
     assert (await client.put("/api/comms/templates/reminder", headers=e["h"], json={"subject": "{medic}?", "body": "ok"})).status_code == 200  # allowed variable in subject
     v1 = await client.put("/api/comms/templates/confirmation", headers=e["h"], json={"subject": "Confirmare {clinica}", "body": "Salut {prenume}, {data} la {ora}, {medic}, {clinica}, {telefon_clinica}"})
     v2 = await client.put("/api/comms/templates/confirmation", headers=e["h"], json={"subject": "Confirmare {clinica}", "body": "Hei {prenume}, ne vedem pe {data} la {ora}"})
