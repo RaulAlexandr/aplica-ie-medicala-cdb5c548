@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('T16 waitlist route', () => {
-  for (const role of ['clinic_manager', 'administrator', 'doctor', 'assistant', 'reception']) {
+  for (const role of ['clinic_manager', 'administrator', 'assistant', 'reception']) {
     it(`${role} sees /waitlist and the navigation link`, async () => {
       const r = await renderApp(role, '/waitlist');
       expect(pages(r)).toEqual(['waitlist']);
@@ -56,6 +56,12 @@ describe('T16 waitlist route', () => {
       await act(async () => r.unmount());
     });
   }
+  it('doctor is redirected from /waitlist and has no navigation link', async () => {
+    const r = await renderApp('doctor', '/waitlist');
+    expect(pages(r)).toEqual([]);
+    expect(navLinks(r)).not.toContain('/waitlist');
+    await act(async () => r.unmount());
+  });
 });
 
 describe('T24 reports route', () => {
