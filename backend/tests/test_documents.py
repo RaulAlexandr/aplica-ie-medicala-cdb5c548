@@ -203,6 +203,33 @@ async def test_doctor_uploads_image_with_visit_and_tooth_and_reads_it_back(env):
     assert access_actions == ["document.download", "document.read", "documents.read"]
 
 
+async def test_pdf_attachment_download_is_audited_as_download(env):
+    client, sessions, _ = env
+    ctx = await clinic(client, "t11-pdf-audit@example.com")
+    pid = await patient(client, ctx["auth"])
+    created = await upload(client, ctx["auth"], pid, pdf(), "fictiv.pdf", category="document")
+    assert created.status_code == 201, created.text
+    response = await client.get(f"/api/documents/{created.json()['id']}/content", headers=ctx["auth"])
+    assert response.status_code == 200
+    assert response.headers["content-disposition"].startswith("attachment;")
+    async with sessions() as session:
+        actions = list(await session.scalars(select(AccessLog.action).where(AccessLog.patient_id == pid)))
+    assert actions == ["document.download"]
+
+
+async def test_patient_export_with_document_does_not_crash(env):
+    client, sessions, _ = env
+    ctx = await clinic(client, "t11-export-doc@example.com")
+    pid = await patient(client, ctx["auth"])
+    uploaded = await upload(client, ctx["auth"], pid, pdf(), "consimtamant.pdf", category="document")
+    assert uploaded.status_code == 201, uploaded.text
+    response = await client.get(f"/api/security/patients/{pid}/export", headers=ctx["auth"])
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["documents_index"][0]["file_name"] == "consimtamant.pdf"
+    async with sessions() as session:
+        assert await session.scalar(select(AccessLog.id).where(AccessLog.patient_id == pid, AccessLog.action == "patient.export"))
+
+
 async def test_manager_admin_allowed_reception_assistant_denied_including_direct_content(env):
     client, sessions, _ = env
     ctx = await clinic(client, "t11-roles@example.com")
