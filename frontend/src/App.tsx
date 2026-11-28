@@ -41,6 +41,7 @@ const staffRoles = ['clinic_manager', 'doctor', 'assistant', 'reception', 'admin
 const clinicalRoles = ['doctor', 'clinic_manager', 'administrator'];
 const cashRoles = ['reception', 'clinic_manager', 'administrator'];
 const portalRequestRoles = ['reception', 'clinic_manager', 'administrator'];
+const waitlistRoles = ['reception', 'clinic_manager', 'administrator', 'assistant'];
 const canEditPatients = (role: string) => managementRoles.includes(role) || role === 'doctor';
 function ErrorState({ error }: { error: unknown }) { return <p className="error" role="alert">{apiErrorMessage(error)}</p>; }
 function QueryState({ loading, empty, error }: { loading: boolean; empty: boolean; error: unknown }) { if (loading) return <p className="muted">Loading…</p>; if (error) return <ErrorState error={error} />; if (empty) return <p className="muted">Nothing to display yet.</p>; return null; }
@@ -66,7 +67,7 @@ function Layout({ user, children, onLogout }: { user: User; children: ReactNode;
         {staffRoles.includes(user.role) && <Link to="/appointments">Appointments</Link>}
         {staffRoles.includes(user.role) && <Link to="/security/sessions">Sesiunile mele</Link>}
         {staffRoles.includes(user.role) && <Link to="/procedures">Procedure catalog</Link>}
-        {staffRoles.includes(user.role) && <Link to="/waitlist">Lista de așteptare</Link>}
+        {waitlistRoles.includes(user.role) && <Link to="/waitlist">Lista de așteptare</Link>}
         {staffRoles.includes(user.role) && <Link to="/team">Echipă</Link>}
         {staffRoles.includes(user.role) && <Link to="/equipment">Echipamente</Link>}
         {staffRoles.includes(user.role) && <Link to="/inventory">Stocuri</Link>}
@@ -589,7 +590,7 @@ export default function App() {
       <Route path="/patients" element={<Patients user={user} />} />
       <Route path="/patients/:id" element={<PatientDetailRoute user={user} />} />
       <Route path="/appointments" element={<Appointments user={user} />} />
-      <Route path="/waitlist" element={staffRoles.includes(user.role) ? <WaitlistPanel /> : <Navigate to="/" />} />
+      <Route path="/waitlist" element={waitlistRoles.includes(user.role) ? <WaitlistPanel canSchedule={cashRoles.includes(user.role)} /> : <Navigate to="/" />} />
       <Route path="/team" element={staffRoles.includes(user.role) ? <TeamPage user={user} /> : <Navigate to="/" />} />
       <Route path="/equipment" element={staffRoles.includes(user.role) ? <EquipmentPage user={user} /> : <Navigate to="/" />} />
       <Route path="/inventory" element={staffRoles.includes(user.role) ? <InventoryPage role={user.role} /> : <Navigate to="/" />} />
