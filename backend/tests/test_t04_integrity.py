@@ -122,6 +122,31 @@ async def test_performed_procedure_patient_reads_are_logged(integrity_context):
 
 
 @pytest.mark.asyncio
+async def test_procedure_filter_does_not_log_foreign_or_missing_patient(integrity_context):
+    client, sessions = integrity_context
+    headers, _, _, _ = await _visit(client)
+    foreign = await client.post("/api/auth/register", json={
+        "clinic_name": f"Other clinic {uuid4().hex[:8]}",
+        "full_name": "Other manager",
+        "email": f"other-{uuid4().hex}@example.com",
+        "password": "correct horse battery staple",
+    })
+    assert foreign.status_code == 201, foreign.text
+    foreign_auth = {"Authorization": f"Bearer {foreign.json()['access_token']}"}
+    patient = await client.post("/api/patients", headers=foreign_auth,
+        json={"first_name": "Foreign", "last_name": "Patient"})
+    assert patient.status_code == 201, patient.text
+
+    for patient_id in (patient.json()["id"], str(uuid4())):
+        response = await client.get(f"/api/performed-procedures?patient_id={patient_id}", headers=headers)
+        assert response.status_code == 200 and response.json() == []
+
+    async with sessions() as session:
+        logs = list(await session.scalars(select(AccessLog).where(AccessLog.action == "procedure.read")))
+    assert logs == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("clinical_data", ["note", "procedure", "both"])
 async def test_patient_reassignment_blocked_after_any_clinical_data(integrity_context, clinical_data):
     client, sessions = integrity_context
