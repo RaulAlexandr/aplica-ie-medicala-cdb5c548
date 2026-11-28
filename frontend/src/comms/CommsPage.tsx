@@ -74,12 +74,15 @@ function Settings() {
   const client = useQueryClient();
   const settings = useQuery({ queryKey: ['comms-settings'], queryFn: getCommSettings });
   const [form, setForm] = useState({ reminder_hours: 24, quiet_start: '20:00', quiet_end: '08:00', clinic_phone: '' });
-  useEffect(() => { if (settings.data) setForm({ reminder_hours: settings.data.reminder_hours, quiet_start: settings.data.quiet_start.slice(0, 5), quiet_end: settings.data.quiet_end.slice(0, 5), clinic_phone: settings.data.clinic_phone ?? '' }); }, [settings.data]);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { if (settings.data) { setForm({ reminder_hours: settings.data.reminder_hours, quiet_start: settings.data.quiet_start.slice(0, 5), quiet_end: settings.data.quiet_end.slice(0, 5), clinic_phone: settings.data.clinic_phone ?? '' }); setHydrated(true); } }, [settings.data]);
   const save = useMutation({ mutationFn: () => saveCommSettings({ reminder_hours: Number(form.reminder_hours), quiet_start: `${form.quiet_start}:00`, quiet_end: `${form.quiet_end}:00`, clinic_phone: form.clinic_phone.trim() || null }), onSuccess: () => void client.invalidateQueries({ queryKey: ['comms-settings'] }) });
+  if (settings.isError) return <p className="error" role="alert">{apiErrorMessage(settings.error)}</p>;
+  if (settings.isLoading || !hydrated) return <p className="muted">Se încarcă setările…</p>;
   return <form className="card comms-settings" aria-label="Setări comunicare" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
     <label>Reminder cu câte ore înainte<input type="number" min={1} max={336} value={form.reminder_hours} onChange={e => setForm({ ...form, reminder_hours: Number(e.target.value) })} required /></label>
-    <label>Fereastră de liniște: de la<input type="time" value={form.quiet_start} onChange={e => setForm({ ...form, quiet_start: e.target.value })} required /></label>
-    <label>Fereastră de liniște: până la<input type="time" value={form.quiet_end} onChange={e => setForm({ ...form, quiet_end: e.target.value })} required /></label>
+    <label>Fereastră de liniște: de la<input type="time" value={form.quiet_start} onChange={e => setForm(current => ({ ...current, quiet_start: e.target.value }))} required /></label>
+    <label>Fereastră de liniște: până la<input type="time" value={form.quiet_end} onChange={e => setForm(current => ({ ...current, quiet_end: e.target.value }))} required /></label>
     <label>Telefonul clinicii (pentru {'{telefon_clinica}'})<input value={form.clinic_phone} maxLength={40} onChange={e => setForm({ ...form, clinic_phone: e.target.value })} /></label>
     <p className="muted">Mesajele din fereastra de liniște se amână până la sfârșitul ei, nu se pierd. Orele sunt în fusul orar al clinicii.</p>
     {save.isError && <p className="error" role="alert">{apiErrorMessage(save.error)}</p>}
