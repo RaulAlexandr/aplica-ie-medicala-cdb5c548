@@ -210,6 +210,22 @@ async def test_refresh_rotates_and_logout_ends_the_access_token(env):
     assert (await client.post("/api/portal/auth/refresh", json={"refresh_token": rotated.json()["refresh_token"]})).status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_portal_token_responses_are_not_cached(env):
+    client, _sessions = env
+    ctx = await clinic(client)
+    patient_id = await add_patient(client, ctx)
+    granted = await grant(client, ctx["auth"], patient_id)
+    assert granted.status_code == 201 and granted.headers.get("cache-control") == "no-store"
+    accepted = await accept(client, granted.json()["invitation_url"])
+    assert accepted.status_code == 200
+
+    logged = await login(client, ctx["clinic_id"])
+    assert logged.status_code == 200 and logged.headers.get("cache-control") == "no-store"
+    refreshed = await client.post("/api/portal/auth/refresh", json={"refresh_token": logged.json()["refresh_token"]})
+    assert refreshed.status_code == 200 and refreshed.headers.get("cache-control") == "no-store"
+
+
 # 3. Lockout ------------------------------------------------------------------------------------
 
 async def shift_attempts(sessions, minutes):
