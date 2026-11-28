@@ -28,6 +28,7 @@ from app.database import (
     ClinicalDocument,
     ClinicalNote,
     PatientForm,
+    Patient,
     PerformedProcedure,
     PeriodontalAssessment,
     RefreshToken,
@@ -207,7 +208,8 @@ async def security_and_patient_access(request: Request, call_next):
         if patient_id and actor_id and action:
             async with _audit_session() as db:
                 actor = await db.get(User, actor_id)
-                if actor:
+                patient = await db.get(Patient, patient_id)
+                if actor and patient and patient.clinic_id == actor.clinic_id:
                     db.add(AccessLog(clinic_id=actor.clinic_id, actor_id=actor.id, patient_id=patient_id, action=action))
                     await db.commit()
     return response
