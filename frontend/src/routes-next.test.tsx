@@ -6,7 +6,7 @@ import * as client from './api/client';
 import App, { PatientDetail } from './App';
 
 // Page components have their own tests; here only the mounting and the role gates of App.tsx are checked.
-vi.mock('./waitlist/Waitlist', () => ({ WaitlistPanel: () => <section data-page="waitlist">Pagina listei de așteptare</section> }));
+vi.mock('./waitlist/Waitlist', () => ({ WaitlistPanel: ({ canSchedule }: { canSchedule: boolean }) => <section data-page="waitlist" data-can-schedule={String(canSchedule)}>Pagina listei de așteptare</section> }));
 vi.mock('./reports/ReportsPage', () => ({ ReportsPage: () => <section data-page="reports">Pagina rapoartelor</section> }));
 vi.mock('./forms/Forms', () => ({
   FormTemplateEditor: () => <section data-page="template-editor">Editor de șabloane</section>,
@@ -53,6 +53,7 @@ describe('T16 waitlist route', () => {
       const r = await renderApp(role, '/waitlist');
       expect(pages(r)).toEqual(['waitlist']);
       expect(navLinks(r)).toContain('/waitlist');
+      expect(r.root.find(n => n.props['data-page'] === 'waitlist').props['data-can-schedule']).toBe(String(role !== 'assistant'));
       await act(async () => r.unmount());
     });
   }

@@ -514,7 +514,7 @@ export default function App() {
       <Route path="/patients" element={<Patients user={user} />} />
       <Route path="/patients/:id" element={<PatientDetailRoute user={user} />} />
       <Route path="/appointments" element={<Appointments user={user} />} />
-      <Route path="/waitlist" element={waitlistRoles.includes(user.role) ? <WaitlistPanel /> : <Navigate to="/" />} />
+      <Route path="/waitlist" element={waitlistRoles.includes(user.role) ? <WaitlistPanel canSchedule={cashRoles.includes(user.role)} /> : <Navigate to="/" />} />
       <Route path="/team" element={staffRoles.includes(user.role) ? <TeamPage user={user} /> : <Navigate to="/" />} />
       <Route path="/equipment" element={staffRoles.includes(user.role) ? <EquipmentPage user={user} /> : <Navigate to="/" />} />
       <Route path="/inventory" element={staffRoles.includes(user.role) ? <InventoryPage role={user.role} /> : <Navigate to="/" />} />
