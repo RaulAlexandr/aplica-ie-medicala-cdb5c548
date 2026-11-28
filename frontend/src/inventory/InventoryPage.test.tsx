@@ -1,7 +1,7 @@
 import TestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addInventoryItem, addInventoryLocation, addInventoryMovement, inventoryHistory, inventoryOverview, reverseInventoryMovement } from './api';
+import { addInventoryItem, addInventoryLocation, addInventoryLot, addInventoryMovement, inventoryHistory, inventoryOverview, reverseInventoryMovement } from './api';
 import { InventoryPage } from './InventoryPage';
 
 vi.mock('./api',()=>({
@@ -17,6 +17,20 @@ beforeEach(()=>{vi.clearAllMocks();vi.mocked(inventoryOverview).mockResolvedValu
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('pagina Stocuri',()=>{
+  it('requires confirmation before creating an already expired lot and does not block confirmed creation',async()=>{
+    const confirm=vi.fn().mockReturnValue(false);vi.stubGlobal('window',{confirm});
+    vi.mocked(addInventoryLot).mockResolvedValue({} as never);
+    const renderer=await page('clinic_manager');
+    const lotForm=renderer.root.findAllByType('form').find(x=>textOf(x).includes('Lot nou'))!;
+    const item=lotForm.findAllByType('select')[0],expiry=lotForm.findAllByType('input').find(x=>x.props.type==='date')!,code=lotForm.findAllByType('input').find(x=>x.props.type!=='date')!;
+    await act(async()=>{item.props.onChange({target:{value:'item-1'}});expiry.props.onChange({target:{value:'2020-01-01'}});code.props.onChange({target:{value:'LOT-EXPIRED'}});});
+    const submit=()=>lotForm.props.onSubmit({preventDefault(){}});
+    await act(async()=>submit());expect(confirm).toHaveBeenCalled();expect(addInventoryLot).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await act(async()=>{submit();await new Promise(resolve=>setTimeout(resolve,0));});
+    expect(addInventoryLot).toHaveBeenCalledWith({item_id:'item-1',code:'LOT-EXPIRED',expires_on:'2020-01-01'});
+    await act(async()=>renderer.unmount());
+  });
   it('afișează articole fără sold sub prag și formularele managerului',async()=>{
     vi.mocked(inventoryOverview).mockResolvedValue({items:[{id:'item-1',name:'Material fictiv',unit:'buc',minimum_quantity:'2',quantity_total:'0',below_minimum:true,is_active:true}],locations:[{id:'loc-1',name:'Depozit fictiv',is_active:true}],lots:[],balances:[]});
     const renderer=await page('clinic_manager');const text=textOf(renderer.root);
