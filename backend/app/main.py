@@ -27,6 +27,7 @@ from app.database import (
     Appointment,
     ClinicalDocument,
     ClinicalNote,
+    PatientForm,
     PerformedProcedure,
     PeriodontalAssessment,
     RefreshToken,
@@ -114,7 +115,8 @@ async def security_and_patient_access(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     if (request.url.path.startswith("/api/")
-            and request.headers.get("authorization", "").lower().startswith("bearer ")
+            and (request.url.path in {"/api/auth/register", "/api/auth/login", "/api/auth/refresh"}
+                 or request.headers.get("authorization", "").lower().startswith("bearer "))
             and "no-store" not in response.headers.get("Cache-Control", "").lower()):
         response.headers["Cache-Control"] = "no-store"
     if settings.https_enabled:
@@ -123,7 +125,7 @@ async def security_and_patient_access(request: Request, call_next):
         parts = request.url.path.strip("/").split("/")
         patient_id = None
         action = None
-        if len(parts) >= 3 and parts[0] == "api":
+        if len(parts) >= 2 and parts[0] == "api":
             try:
                 if parts[1] == "patients" and len(parts) >= 3 and parts[2] not in {"count"}:
                     patient_id = UUID(parts[2]); action = "patient.read"
@@ -135,7 +137,7 @@ async def security_and_patient_access(request: Request, call_next):
                         document = await db.get(ClinicalDocument, UUID(parts[2]))
                         if document:
                             patient_id = document.patient_id
-                            action = "document.download" if request.query_params.get("download") == "true" else "document.read"
+                            action = "document.download" if request.query_params.get("download") == "true" or document.content_type == "application/pdf" else "document.read"
                 elif parts[1] == "clinical-notes" and len(parts) in {3, 4}:
                     async with _audit_session() as db:
                         note = await db.get(ClinicalNote, UUID(parts[2]))
@@ -160,12 +162,28 @@ async def security_and_patient_access(request: Request, call_next):
                         if appointment:
                             patient_id = appointment.patient_id
                             action = "finance.read"
-                elif parts[1] == "performed-procedures" and len(parts) == 3:
+                elif parts[1] == "performed-procedures":
+                    if len(parts) == 2 and request.query_params.get("patient_id"):
+                        patient_id = UUID(request.query_params["patient_id"])
+                        action = "procedure.read"
+                    elif len(parts) == 5 and parts[2] == "visit" and parts[4] == "summary":
+                        async with _audit_session() as db:
+                            appointment = await db.get(Appointment, UUID(parts[3]))
+                            if appointment:
+                                patient_id = appointment.patient_id
+                                action = "procedure.read"
+                    elif len(parts) in {3, 4}:
+                        async with _audit_session() as db:
+                            procedure = await db.get(PerformedProcedure, UUID(parts[2]))
+                            if procedure:
+                                patient_id = procedure.patient_id
+                                action = "procedure.read"
+                elif parts[1] == "forms" and len(parts) in {3, 4}:
                     async with _audit_session() as db:
-                        procedure = await db.get(PerformedProcedure, UUID(parts[2]))
-                        if procedure:
-                            patient_id = procedure.patient_id
-                            action = "procedure.read"
+                        form = await db.get(PatientForm, UUID(parts[2]))
+                        if form:
+                            patient_id = form.patient_id
+                            action = "forms.read"
             except (ValueError, IndexError):
                 patient_id = None
         authorization = request.headers.get("authorization", "")

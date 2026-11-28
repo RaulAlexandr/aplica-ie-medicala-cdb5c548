@@ -7,7 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.database import Base, PatientFormRevision, User, get_db
+from app.database import AccessLog, Base, PatientFormRevision, User, get_db
 from app.main import app
 
 
@@ -84,10 +84,14 @@ async def test_form_version_condition_validation_correction_and_clinic_isolation
     revision_response = await client.get(f"/api/forms/{form_id}/revisions", headers=headers)
     assert revision_response.status_code == 200 and revision_response.json()[0]["reason"] == "Corectare fictivă"
     assert revision_response.json()[0]["validated_by"] and revision_response.json()[0]["validated_at"]
+    form_detail = await client.get(f"/api/forms/{form_id}", headers=headers)
+    assert form_detail.status_code == 200
     async with sessions() as session:
         history = (await session.scalars(select(PatientFormRevision))).all()
         assert len(history) == 1 and history[0].answers["allergy_detail"] == "Răspuns fictiv"
         assert history[0].validated_by_id is not None and history[0].validated_at is not None
+        logged = list(await session.scalars(select(AccessLog.action).where(AccessLog.patient_id == patient_id)))
+        assert logged.count("forms.read") == 2
 
     # Create and publish a changed version; the old response remains bound to its old definition.
     v2 = await client.post(f"/api/forms/templates/{template.json()['id']}/versions", headers=headers, json={"definition": definition("Întrebare nouă fictivă")})
