@@ -17,6 +17,7 @@ from app.auth.service import (
     verify_password,
 )
 from app.database import Clinic, RefreshToken, User, get_db, utcnow
+from app.locations.models import ClinicLocation
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -53,7 +54,10 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
     clinic = Clinic(name=payload.clinic_name.strip())
     db.add(clinic)
     await db.flush()
-    user = User(clinic_id=clinic.id, full_name=payload.full_name.strip(), email=payload.email.lower(), password_hash=hash_password(payload.password), role="clinic_manager")
+    location = ClinicLocation(clinic_id=clinic.id, name="Principal")
+    db.add(location)
+    await db.flush()
+    user = User(clinic_id=clinic.id, default_location_id=location.id, full_name=payload.full_name.strip(), email=payload.email.lower(), password_hash=hash_password(payload.password), role="clinic_manager")
     db.add(user)
     await db.flush()
     session_id = uuid4()
