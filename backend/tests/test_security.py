@@ -68,7 +68,8 @@ async def test_security_headers_on_success_and_error(security_client):
 
 
 @pytest.mark.asyncio
-async def test_security_headers_present_on_unhandled_500(security_client):
+async def test_security_headers_present_on_unhandled_500(security_client, monkeypatch):
+    monkeypatch.setattr(settings, "https_enabled", True)
     async def fail():
         raise RuntimeError("synthetic failure")
     app.add_api_route("/__test_unhandled_500", fail, methods=["GET"])
@@ -80,6 +81,7 @@ async def test_security_headers_present_on_unhandled_500(security_client):
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
 
 
 @pytest.mark.asyncio
