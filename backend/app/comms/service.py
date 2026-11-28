@@ -28,7 +28,7 @@ ALLOWED_VARIABLES = ("prenume", "data", "ora", "medic", "clinica", "telefon_clin
 ACTIVE_FOR_MESSAGES = {"scheduled", "confirmed"}
 CLOSING_STATUSES = {"arrived", "in_progress", "completed", "no_show"}
 # A cancelled message with one of these reasons comes back if the appointment becomes active again unchanged.
-REVIVABLE_REASONS = {"appointment_cancelled", "appointment_closed", "rescheduled"}
+REVIVABLE_REASONS = {"appointment_cancelled", "appointment_closed", "rescheduled", "patient_changed"}
 PENDING_TYPES = ("confirmation", "reminder", "reschedule")
 DEFAULTS: dict[str, tuple[str, str]] = {
     "confirmation": ("Programare confirmată – {clinica}", "Bună, {prenume}! Programarea ta la {clinica} este confirmată pentru {data}, ora {ora}, cu {medic}. Telefon clinică: {telefon_clinica}."),

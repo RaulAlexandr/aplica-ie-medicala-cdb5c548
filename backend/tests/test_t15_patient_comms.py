@@ -345,6 +345,55 @@ async def test_changing_appointment_patient_moves_messages_only_with_new_patient
 
 
 @pytest.mark.asyncio
+async def test_reassigning_patient_back_revives_only_unsent_consented_messages(ctx):
+    client, sessions, _ = ctx
+    original = await env(client, "t15-patient-return@example.com")
+    await consent(client, original, "sms")
+    appointment = await book(client, original, local(in_days(14)))
+    await run(sessions, datetime.now(UTC) + timedelta(minutes=1))
+    original_rows = await rows(sessions, appointment["id"], patient_id=UUID(original["patient"]["id"]))
+    sent_confirmation = next(r for r in original_rows if r.message_type == "confirmation" and r.channel == "sms")
+    assert sent_confirmation.status == "sent" and sent_confirmation.attempts == 1
+
+    returning_patient = (await client.post("/api/patients", headers=original["h"], json={
+        "first_name": "Pacient", "last_name": "Intermediar", "phone": "+40700000098", "email": "intermediar@example.com",
+    })).json()
+    await consent(client, {**original, "patient": returning_patient}, "email")
+    to_b = await client.patch(f"/api/appointments/{appointment['id']}", headers=original["h"],
+        json={"patient_id": returning_patient["id"]})
+    assert to_b.status_code == 200, to_b.text
+    b_rows = await rows(sessions, appointment["id"], patient_id=UUID(returning_patient["id"]))
+    assert {(r.message_type, r.channel, r.status) for r in b_rows} == {
+        ("confirmation", "email", "pending"), ("reminder", "email", "pending"),
+    }
+
+    to_a = await client.patch(f"/api/appointments/{appointment['id']}", headers=original["h"],
+        json={"patient_id": original["patient"]["id"]})
+    assert to_a.status_code == 200, to_a.text
+    b_rows = await rows(sessions, appointment["id"], patient_id=UUID(returning_patient["id"]))
+    async with sessions() as db:
+        item = await db.get(Appointment, appointment["id"])
+        previous = {"status": item.status, "starts_at": item.starts_at.isoformat(), "patient_id": str(item.patient_id)}
+        await service.sync_appointment(db, item, None, previous)
+        await db.commit()
+
+    a_rows = await rows(sessions, appointment["id"], patient_id=UUID(original["patient"]["id"]))
+    a_confirmations = [r for r in a_rows if r.message_type == "confirmation" and r.channel == "sms"]
+    a_reminders = [r for r in a_rows if r.message_type == "reminder" and r.channel == "sms"]
+    assert len(a_confirmations) == 1 and a_confirmations[0].status == "sent" and a_confirmations[0].attempts == 1
+    assert len(a_reminders) == 1 and a_reminders[0].status == "pending"
+    assert not any(r.channel == "email" and r.status == "pending" for r in a_rows)
+    assert all(r.status == "cancelled" and r.reason == "patient_changed" for r in b_rows)
+    async with sessions() as db:
+        transitions = list((await db.scalars(select(CommOutboxEvent).where(
+            CommOutboxEvent.outbox_id == a_reminders[0].id).order_by(CommOutboxEvent.occurred_at, CommOutboxEvent.id))).all())
+    assert [(row.from_status, row.to_status, row.reason) for row in transitions] == [
+        (None, "pending", "queued"), ("pending", "cancelled", "patient_changed"),
+        ("cancelled", "pending", "revived"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_equal_timestamp_consent_uses_recorded_order_instead_of_uuid(ctx):
     from app.comms.models import CommConsent
     from app.feedback.service import _eligible_channels
