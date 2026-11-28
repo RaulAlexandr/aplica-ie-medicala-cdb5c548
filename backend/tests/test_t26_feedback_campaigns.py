@@ -251,6 +251,7 @@ async def test_feedback_roles_and_foreign_clinic_are_scoped(ctx):
 async def test_campaign_hourly_limit_defers_excess_messages(ctx):
     client, sessions = ctx
     headers, manager, room, first_patient = await setup(client, "t26-limit@example.com")
+    assert (await client.put("/api/comms/settings", headers=headers, json={"reminder_hours": 24, "quiet_start": "00:00:00", "quiet_end": "00:00:00", "clinic_phone": None})).status_code == 200
     second_patient = (await client.post("/api/patients", headers=headers, json={"first_name": "Mihai", "last_name": "Test", "email": "limit2@example.com"})).json()
     for patient in (first_patient, second_patient):
         await grant(client, headers, patient["id"], "email")
@@ -275,6 +276,7 @@ async def test_campaign_hourly_limit_defers_excess_messages(ctx):
 async def test_feedback_bearer_is_only_rendered_for_delivery_and_redacted_from_outbox(ctx, monkeypatch):
     client, sessions = ctx
     headers, manager, room, patient = await setup(client, "t26-redact@example.com")
+    assert (await client.put("/api/comms/settings", headers=headers, json={"reminder_hours": 24, "quiet_start": "00:00:00", "quiet_end": "00:00:00", "clinic_phone": None})).status_code == 200
     await grant(client, headers, patient["id"])
     configured = await client.put("/api/feedback/settings", headers=headers, json={"delay_minutes": 0, "negative_threshold": 3, "review_enabled": False, "review_url": None, "hourly_limit": 10})
     assert configured.status_code == 200

@@ -348,6 +348,7 @@ async def test_changing_appointment_patient_moves_messages_only_with_new_patient
 async def test_reassigning_patient_back_revives_only_unsent_consented_messages(ctx):
     client, sessions, _ = ctx
     original = await env(client, "t15-patient-return@example.com")
+    await client.put("/api/comms/settings", headers=original["h"], json={"reminder_hours": 24, "quiet_start": "00:00:00", "quiet_end": "00:00:00", "clinic_phone": None})
     await consent(client, original, "sms")
     appointment = await book(client, original, local(in_days(14)))
     await run(sessions, datetime.now(UTC) + timedelta(minutes=1))

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.appointments.router import AppointmentUpdate, update_appointment
 from app.comms import adapters, service
-from app.comms.models import CommConsent, CommOutbox, CommOutboxEvent
+from app.comms.models import CommConsent, CommOutbox, CommOutboxEvent, CommSettings
 from app.database import Appointment, AppointmentHistory, Clinic, Patient, Room, User
 
 pytestmark = pytest.mark.postgres
@@ -159,6 +159,7 @@ async def test_patient_return_reactivates_only_current_consent_and_preserves_sen
     _url, _name, sessions = migrated
     clinic_id, user_id, (appt,) = await seed(sessions)
     async with sessions() as s:
+        s.add(CommSettings(clinic_id=clinic_id, quiet_start=time(0), quiet_end=time(0)))
         await service.sync_appointment(s, await s.get(Appointment, appt.id), user_id)
         await s.commit()
     async with sessions() as s:
