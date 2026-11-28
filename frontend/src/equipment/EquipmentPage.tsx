@@ -71,7 +71,7 @@ export function EquipmentPage({ user }: { user: User }) {
   function submitEquipment(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = event.currentTarget; if (!acquireForm(form)) return; const data = new FormData(form); create.mutate({ name: String(data.get('name')), equipment_type: String(data.get('equipment_type')), serial_number: String(data.get('serial_number')) || null, room_id: String(data.get('room_id')) || null, responsible_id: String(data.get('responsible_id')), state: 'available', is_active: true }, { onSuccess: () => form.reset(), onSettled: () => releaseForm(form) }); }
   function submitOutage(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = event.currentTarget; if (!selected || !acquireForm(form)) return; try { const data = new FormData(form); outage.mutate({ id: selected, data: { reason: String(data.get('reason')), starts_at: clinicLocalToUtc(String(data.get('starts_at')), timezone), ends_at: clinicLocalToUtc(String(data.get('ends_at')), timezone) } }, { onSuccess: () => { form.reset(); setOutageReason(''); }, onSettled: () => releaseForm(form) }); } catch (error) { releaseForm(form); setNotice(error instanceof Error ? error.message : 'Ora introdusă nu este validă.'); } }
 
-  return <main className="equipment-page">
+  return <div className="equipment-page">
     <header><div><p className="eyebrow">ADMINISTRARE CLINICĂ</p><h1>Echipamente</h1><p className="muted">Registru, verificări și indisponibilități. Programările sunt doar citite.</p></div></header>
     {dueChecks.isError && <p className="error" role="alert">Lista scadențelor nu s-a putut încărca.</p>}
     {manager && <details className="card"><summary>Înregistrează echipament</summary><form className="equipment-grid" onSubmit={submitEquipment}>
@@ -95,5 +95,5 @@ export function EquipmentPage({ user }: { user: User }) {
         {history.data?.checks.map(row => <CheckHistoryItem key={String(row.id)} check={row} timezone={timezone} canComplete={manager} pending={completion.isPending} error={errorAt(`complete:${String(row.id)}`)} onComplete={result => completion.mutate({ equipmentId: current.id, checkId: String(row.id), result })} />)}
         {history.data?.documents.map(row => <p key={String(row.id)}>Document referențiat: {String(row.title)} · {String(row.reference)}</p>)}
       </>}</div></section>
-  </main>;
+  </div>;
 }

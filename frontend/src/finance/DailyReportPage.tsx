@@ -16,10 +16,10 @@ function Report({ report }: { report: DailyReport }) {
     <p className="muted">Încasat {report.received} · rambursat {report.refunded} · anulări {report.reversed} {report.currency}. Ziua {report.date} în fusul clinicii ({report.timezone}).</p>
     <h2>Mișcări</h2>
     {report.entries.length === 0 && <p className="muted">Nicio mișcare de numerar în această zi.</p>}
-    <table aria-label="Mișcări zi"><tbody>{report.entries.map(entry => <tr key={entry.id} data-entry-id={entry.id}>
+    <div className="finance-table-scroll" role="region" aria-label="Mișcări" tabIndex={0}><table aria-label="Mișcări zi"><tbody>{report.entries.map(entry => <tr key={entry.id} data-entry-id={entry.id}>
       <td>{formatClinicDateTime(entry.created_at, report.timezone)}</td><td>{entry.patient_name ?? '—'}</td><td>{KIND_LABELS[entry.kind]}</td>
       <td>{entry.method ? METHOD_LABELS[entry.method] : '—'}</td><td>{entry.signed_amount}</td><td>{entry.created_by ?? '—'}{entry.reason ? ` · ${entry.reason}` : ''}</td>
-    </tr>)}</tbody></table>
+    </tr>)}</tbody></table></div>
   </>;
 }
 
