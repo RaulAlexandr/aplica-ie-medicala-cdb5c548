@@ -14,7 +14,7 @@ const appointment = { id: 'appointment-1', clinic_id: 'clinic', patient_id: pati
 function text(node: TestRenderer.ReactTestInstance): string { return node.children.filter((child): child is string => typeof child === 'string').join(''); }
 function provider(child: React.ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) { return <QueryClientProvider client={client}><MemoryRouter>{child}</MemoryRouter></QueryClientProvider>; }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('calendar timezone and permissions', () => {
   it('uses the clinic timezone at a browser date boundary', () => { expect(clinicDate('2027-01-04T23:30:00Z', 'Europe/Bucharest')).toBe('2027-01-05'); expect(clinicTime('2027-01-04T23:30:00Z', 'Europe/Bucharest')).toBe('01:30'); });
   it('formats clinic appointments in a non-Bucharest zone when the browser is UTC', () => {
@@ -107,6 +107,7 @@ describe('calendar selection state', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
     });
     expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('A reschedule failed');
+    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).not.toContain('DST times must be changed');
 
     await act(async () => { calendarEvents(renderer)[1].props.onClick(); });
     expect(timeInput().props.value).toBe('2027-01-06T04:15');
@@ -123,6 +124,7 @@ describe('calendar selection state', () => {
 
 const catalogProcedure = { id: 'procedure-1', clinic_id: 'clinic', code: 'P1', name: 'Consultație', description: null, category: null, default_duration_minutes: 30, base_price: '10', currency: 'RON', allowed_location: 'any' as const, is_active: true, created_at: '', updated_at: '' };
 async function renderNewForm(onSaved = vi.fn(), queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  vi.spyOn(client, 'getClinic').mockResolvedValue({ timezone: 'Europe/Bucharest' } as never);
   vi.spyOn(client, 'listPatients').mockResolvedValue([patient]);
   vi.spyOn(client, 'listDoctors').mockResolvedValue([{ id: 'doctor', full_name: 'Doctor', role: 'doctor' }]);
   vi.spyOn(client, 'listRooms').mockResolvedValue([{ id: 'room', clinic_id: 'clinic', name: 'Room', is_active: true }]);
@@ -143,6 +145,23 @@ async function renderNewForm(onSaved = vi.fn(), queryClient = new QueryClient({ 
 const createdAppointment = { ...appointment, id: 'appointment-created' };
 
 describe('planned procedures on appointment creation', () => {
+  it('requires confirmation for a past appointment but allows booking after confirmation', async () => {
+    const create = vi.spyOn(client, 'createAppointment').mockResolvedValue(createdAppointment);
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('window', { confirm });
+    const { renderer } = await renderNewForm();
+    const start = renderer.root.findAllByType('input').find(item => item.props.type === 'datetime-local')!;
+    await act(async () => start.props.onChange({ target: { value: '2019-01-01T10:00' } }));
+    const submit = () => renderer.root.findByType('form').props.onSubmit({ preventDefault() {} });
+    await act(async () => submit());
+    expect(confirm).toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await act(async () => { submit(); await new Promise(resolve => setTimeout(resolve, 5)); });
+    expect(create).toHaveBeenCalledTimes(1);
+    renderer.unmount();
+  });
+
   it('posts once and does not put when no procedure was selected', async () => {
     const create = vi.spyOn(client, 'createAppointment').mockResolvedValue(createdAppointment);
     const getSet = vi.spyOn(appointmentProceduresApi, 'getAppointmentProcedures');
@@ -219,7 +238,7 @@ describe('planned procedures on appointment creation', () => {
     renderer.unmount();
   });
 
-  it('keeps the walkthrough button labels and includes Romanian DST guidance on POST errors', async () => {
+  it('keeps the walkthrough button labels without DST guidance on unrelated POST errors', async () => {
     vi.spyOn(client, 'createAppointment').mockRejectedValue(new Error('server detail'));
     const { renderer } = await renderNewForm();
     const button = () => renderer.root.findAllByType('button').find(item => item.props.type !== 'button' && !['Adaugă'].includes(text(item)))!;
@@ -227,7 +246,15 @@ describe('planned procedures on appointment creation', () => {
     const submit = renderer.root.findByType('form').props.onSubmit;
     await act(async () => { submit({ preventDefault() {} }); await new Promise(resolve => setTimeout(resolve, 5)); });
     expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('server detail');
-    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Dacă ora locală se repetă, alege prima sau a doua apariție. Orele care nu există la schimbarea orei trebuie modificate.');
+    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).not.toContain('Dacă ora locală se repetă');
+    renderer.unmount();
+  });
+
+  it('shows DST guidance only when the server reports an ambiguous local time', async () => {
+    vi.spyOn(client, 'createAppointment').mockRejectedValue(new Error('This local time is ambiguous; select which occurrence you mean'));
+    const { renderer } = await renderNewForm();
+    await act(async () => { renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }); await new Promise(resolve => setTimeout(resolve, 5)); });
+    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('Dacă ora locală se repetă');
     renderer.unmount();
   });
 
