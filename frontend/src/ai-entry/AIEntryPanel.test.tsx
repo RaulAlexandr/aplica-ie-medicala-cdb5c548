@@ -21,8 +21,14 @@ afterEach(() => vi.restoreAllMocks());
 describe('AIEntryPanel', () => {
   it('lets the clinician edit a simulated proposal and confirms only a T05 draft', async () => {
     let saved: aiApi.AiEntryProposal[] = [];
+    let createCount = 0;
     vi.spyOn(aiApi, 'listAiEntryProposals').mockImplementation(async () => saved);
-    const create = vi.spyOn(aiApi, 'createAiEntryProposal').mockImplementation(async () => { saved = [proposal]; return proposal; });
+    const create = vi.spyOn(aiApi, 'createAiEntryProposal').mockImplementation(async () => {
+      createCount += 1;
+      const created = createCount === 1 ? proposal : { ...proposal, id: 'proposal-2', status: 'proposed' as const };
+      saved = [created, ...saved];
+      return created;
+    });
     vi.spyOn(aiApi, 'confirmAiEntryProposal').mockImplementation(async () => {
       const confirmed = {
       ...proposal, status: 'confirmed', content: 'Text revizuit', note_id: 'note-1',
@@ -30,6 +36,11 @@ describe('AIEntryPanel', () => {
       } as aiApi.AiEntryProposal;
       saved = [confirmed];
       return confirmed;
+    });
+    vi.spyOn(aiApi, 'discardAiEntryProposal').mockImplementation(async id => {
+      const discarded = saved.find(item => item.id === id)!;
+      discarded.status = 'discarded';
+      return discarded;
     });
     const renderer = TestRenderer.create(tree());
     await act(async () => { await flush(); });
@@ -50,6 +61,14 @@ describe('AIEntryPanel', () => {
     const reloaded = TestRenderer.create(tree());
     await act(async () => { await flush(); });
     expect(JSON.stringify(reloaded.toJSON())).toContain('T05 draft created');
+    const reloadedSource = reloaded.root.findByType('textarea');
+    await act(async () => { reloadedSource.props.onChange({ target: { value: 'Altă propunere fictivă' } }); });
+    const prepareAgain = reloaded.root.findAllByType('button').find(button => button.props.children === 'Prepare simulated proposal');
+    await act(async () => { prepareAgain!.props.onClick(); await flush(); });
+    const discardAgain = reloaded.root.findAllByType('button').find(button => button.props.children === 'Discard proposal');
+    expect(discardAgain).toBeDefined();
+    await act(async () => { discardAgain!.props.onClick(); await flush(); });
+    expect(JSON.stringify(reloaded.toJSON())).toContain('Proposal discarded; no clinical note was created.');
     reloaded.unmount();
   });
 

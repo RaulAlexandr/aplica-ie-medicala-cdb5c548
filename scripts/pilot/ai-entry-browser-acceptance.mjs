@@ -63,9 +63,11 @@ try {
   await page.getByRole('button', { name: 'Prepare simulated proposal' }).click();
   check('mobile proposal API returns 201', (await mobileCreate).status() === 201);
   await page.getByTestId('ai-entry-proposal').waitFor();
-  const mobileDiscard = page.waitForResponse(response => response.url().endsWith('/discard'));
-  await page.getByRole('button', { name: 'Discard proposal' }).click();
-  check('mobile discard API returns 200', (await mobileDiscard).status() === 200);
+  const [mobileDiscard] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/discard')),
+    page.getByRole('button', { name: 'Discard proposal' }).click(),
+  ]);
+  check('mobile discard API returns 200', mobileDiscard.status() === 200);
   await page.getByText('Proposal discarded; no clinical note was created.', { exact: true }).waitFor();
   await page.screenshot({ path: path.join(evidence, 't27-confirmed-mobile.png'), fullPage: true });
   results.artifacts.push(path.join(evidence, 't27-confirmed-mobile.png'));

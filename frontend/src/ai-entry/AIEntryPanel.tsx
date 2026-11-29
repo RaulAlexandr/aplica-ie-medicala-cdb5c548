@@ -25,7 +25,7 @@ export function AIEntryPanel({ patientId, appointmentId, user }: {
   const proposals = useQuery({ queryKey: ['ai-entry-proposals', patientId], queryFn: () => listAiEntryProposals(patientId), enabled: allowed });
   const active = useMemo(() => proposals.data?.find(item => item.id === activeId) ?? proposals.data?.find(item => item.status === 'proposed') ?? proposals.data?.[0], [activeId, proposals.data]);
   useEffect(() => {
-    if (active && active.id !== activeId) {
+    if (!activeId && active) {
       setActiveId(active.id);
       setEditedContent(active.content);
       setEditedType(active.note_type as typeof noteTypes[number]);
