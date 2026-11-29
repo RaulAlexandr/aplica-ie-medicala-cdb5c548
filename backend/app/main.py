@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
 from sqlalchemy import update
 
+from app.ai_entry.router import router as ai_entry_router
 from app.appointment_procedures.router import router as appointment_procedures_router
 from app.appointments.router import availability_router, staff_router
 from app.appointments.router import router as appointments_router
@@ -224,6 +225,7 @@ app.include_router(appointment_procedures_router, prefix="/api")
 app.include_router(procedures_router, prefix="/api")
 app.include_router(performed_procedures_router, prefix="/api")
 app.include_router(clinical_notes_router, prefix="/api")
+app.include_router(ai_entry_router, prefix="/api")
 app.include_router(odontogram_router, prefix="/api")
 app.include_router(periodontal_router, prefix="/api")
 app.include_router(treatment_plans_router, prefix="/api")

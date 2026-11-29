@@ -1,0 +1,239 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.auth.service import create_access_token
+from app.database import (
+    AIEntryProposal,
+    Appointment,
+    Base,
+    ClinicalDocument,
+    ClinicalNote,
+    Room,
+    User,
+    get_db,
+)
+from app.locations.models import ClinicLocation
+from app.main import app
+
+
+@pytest.fixture
+async def ai_client():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override():
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client, sessions
+    app.dependency_overrides.clear()
+    await engine.dispose()
+
+
+async def register(client, email, clinic="AI fictional clinic"):
+    response = await client.post("/api/auth/register", json={
+        "clinic_name": clinic, "full_name": email.split("@")[0], "email": email,
+        "password": "correct horse battery staple",
+    })
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def patient(client, token):
+    response = await client.post("/api/patients", headers=auth(token), json={
+        "first_name": "Pacient fictiv", "last_name": "AI",
+    })
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def add_user(sessions, clinic_id, email, role):
+    user = User(id=uuid4(), clinic_id=clinic_id, email=email, password_hash="unused",
+                full_name=email, role=role, is_active=True)
+    async with sessions() as db:
+        db.add(user)
+        await db.commit()
+    return user
+
+
+@pytest.mark.asyncio
+async def test_text_proposal_is_author_only_editable_confirmed_once_and_reloadable(ai_client):
+    client, sessions = ai_client
+    owner = await register(client, "owner@example.com")
+    owner_auth = auth(owner["access_token"])
+    owner_user = (await client.get("/api/auth/me", headers=owner_auth)).json()
+    patient_id = await patient(client, owner["access_token"])
+    created = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                json={"source_kind": "text", "content": "note: text clinic introdus"})
+    assert created.status_code == 201, created.text
+    proposal = created.json()
+    assert proposal["status"] == "proposed" and proposal["source"]["kind"] == "text"
+    assert proposal["source"]["content"] == "note: text clinic introdus"
+    assert proposal["author_id"] == owner_user["id"]
+
+    stranger = await add_user(sessions, owner_user["clinic_id"], "stranger@example.com", "doctor")
+    stranger_auth = auth(create_access_token(stranger))
+    assert (await client.get(f"/api/ai-entry/patients/{patient_id}/proposals", headers=stranger_auth)).json() == []
+    assert (await client.post(f"/api/ai-entry/proposals/{proposal['id']}/confirm", headers=stranger_auth,
+                              json={"note_type": "note", "content": "alt text"})).status_code == 404
+
+    confirmation = {"note_type": "alert", "content": "text revizuit de clinician"}
+    first = await client.post(f"/api/ai-entry/proposals/{proposal['id']}/confirm", headers=owner_auth, json=confirmation)
+    second = await client.post(f"/api/ai-entry/proposals/{proposal['id']}/confirm", headers=owner_auth, json=confirmation)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["note"]["id"] == second.json()["note"]["id"]
+    assert first.json()["note"]["status"] == "draft"
+    assert first.json()["note"]["content"] == confirmation["content"]
+    assert first.json()["note"]["is_alert"] is True
+    assert first.json()["source"]["kind"] == "text"
+    assert first.json()["source"]["content"] == "note: text clinic introdus"
+    reloaded = await client.get(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth)
+    assert reloaded.json()[0]["note_id"] == first.json()["note"]["id"]
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(ClinicalNote)) == 1
+        assert await db.scalar(select(func.count()).select_from(AIEntryProposal)) == 1
+
+
+@pytest.mark.asyncio
+async def test_document_source_fingerprint_and_archive_are_revalidated_on_confirmation(ai_client):
+    client, sessions = ai_client
+    owner = await register(client, "doc-owner@example.com")
+    owner_auth = auth(owner["access_token"])
+    owner_user = (await client.get("/api/auth/me", headers=owner_auth)).json()
+    patient_id = await patient(client, owner["access_token"])
+    document = ClinicalDocument(
+        clinic_id=owner_user["clinic_id"], patient_id=patient_id, category="document",
+        original_filename="fictiv.pdf", content_type="application/pdf", size_bytes=5, sha256="a" * 64,
+        storage_key=uuid4().hex, uploaded_by_id=owner_user["id"], status="active",
+    )
+    async with sessions() as db:
+        db.add(document)
+        await db.commit()
+        document_id = str(document.id)
+    created = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                json={"source_kind": "document", "document_id": document_id,
+                                      "content": "note: extras furnizate manual"})
+    assert created.status_code == 201, created.text
+    assert created.json()["source"]["fingerprint"] == "a" * 64
+    async with sessions() as db:
+        stored = await db.get(ClinicalDocument, document.id)
+        stored.sha256 = "b" * 64
+        await db.commit()
+    changed = await client.post(f"/api/ai-entry/proposals/{created.json()['id']}/confirm", headers=owner_auth,
+                                json={"note_type": "note", "content": "nu se persistă"})
+    assert changed.status_code == 409
+    replacement = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                    json={"source_kind": "document", "document_id": document_id,
+                                          "content": "note: excerpt furnizat manual"})
+    assert replacement.status_code == 201
+    archived = await client.post(f"/api/documents/{document_id}/archive", headers=owner_auth,
+                                 json={"reason": "arhivare fictivă"})
+    assert archived.status_code == 200, archived.text
+    rejected = await client.post(f"/api/ai-entry/proposals/{replacement.json()['id']}/confirm", headers=owner_auth,
+                                 json={"note_type": "note", "content": "nu se persistă"})
+    assert rejected.status_code == 409
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(ClinicalNote)) == 0
+
+
+@pytest.mark.asyncio
+async def test_unsupported_source_and_non_clinical_role_have_no_clinical_effect(ai_client):
+    client, sessions = ai_client
+    owner = await register(client, "unsupported@example.com")
+    owner_auth = auth(owner["access_token"])
+    owner_user = (await client.get("/api/auth/me", headers=owner_auth)).json()
+    patient_id = await patient(client, owner["access_token"])
+    empty = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                              json={"source_kind": "text", "content": "   "})
+    assert empty.status_code == 422
+    unsupported = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                    json={"source_kind": "text", "content": "interpretează orice"})
+    assert unsupported.status_code == 422
+    created = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals",
+                                headers=owner_auth, json={"source_kind": "text", "content": "note: valid"})
+    assert created.status_code == 201
+    dictation = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                  json={"source_kind": "dictation", "content": "finding: transcript demonstrativ"})
+    assert dictation.status_code == 201 and dictation.json()["source"]["kind"] == "dictation"
+    other_clinic = await register(client, "other-clinic@example.com", "Other fictional clinic")
+    assert (await client.get(f"/api/ai-entry/patients/{patient_id}/proposals",
+                             headers=auth(other_clinic["access_token"]))).status_code == 404
+    assert (await client.post(f"/api/ai-entry/patients/{patient_id}/proposals",
+                              headers=auth(other_clinic["access_token"]),
+                              json={"source_kind": "text", "content": "note: cross clinic"})).status_code == 404
+    assistant = await add_user(sessions, owner_user["clinic_id"], "assistant@example.com", "assistant")
+    denied = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals",
+                               headers=auth(create_access_token(assistant)),
+                               json={"source_kind": "text", "content": "note: denied"})
+    assert denied.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_provider_failure_does_not_save_a_proposal(ai_client, monkeypatch):
+    client, sessions = ai_client
+    owner = await register(client, "provider-failure@example.com")
+    owner_auth = auth(owner["access_token"])
+    patient_id = await patient(client, owner["access_token"])
+
+    class BrokenProvider:
+        def propose_clinical_entry(self, _request):
+            raise RuntimeError("simulated failure")
+
+    monkeypatch.setattr("app.ai_entry.router.get_ai_provider", lambda: BrokenProvider())
+    response = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                 json={"source_kind": "text", "content": "note: fictional text"})
+    assert response.status_code == 503
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AIEntryProposal)) == 0
+
+
+@pytest.mark.asyncio
+async def test_appointment_patient_is_revalidated_when_confirming(ai_client):
+    client, sessions = ai_client
+    owner = await register(client, "appointment-owner@example.com")
+    owner_auth = auth(owner["access_token"])
+    owner_user = (await client.get("/api/auth/me", headers=owner_auth)).json()
+    patient_id = await patient(client, owner["access_token"])
+    other_patient_id = await patient(client, owner["access_token"])
+    async with sessions() as db:
+        location = ClinicLocation(clinic_id=owner_user["clinic_id"], name="Fictiv")
+        db.add(location)
+        await db.flush()
+        room = Room(clinic_id=owner_user["clinic_id"], location_id=location.id, name="Cabinet fictiv")
+        db.add(room)
+        await db.flush()
+        appointment = Appointment(
+            clinic_id=owner_user["clinic_id"], patient_id=patient_id, doctor_id=owner_user["id"],
+            room_id=room.id, starts_at=datetime(2026, 12, 1, 10, tzinfo=UTC), duration_minutes=30,
+            status="scheduled", appointment_type="Consultație fictivă",
+        )
+        db.add(appointment)
+        await db.commit()
+        appointment_id = str(appointment.id)
+    created = await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=owner_auth,
+                                json={"source_kind": "text", "appointment_id": appointment_id,
+                                      "content": "note: text clinic fictiv"})
+    assert created.status_code == 201, created.text
+    assert created.json()["appointment_id"] == appointment_id
+    async with sessions() as db:
+        appointment = await db.get(Appointment, appointment_id)
+        appointment.patient_id = other_patient_id
+        await db.commit()
+    rejected = await client.post(f"/api/ai-entry/proposals/{created.json()['id']}/confirm", headers=owner_auth,
+                                 json={"note_type": "note", "content": "notă fictivă"})
+    assert rejected.status_code == 422
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(ClinicalNote)) == 0

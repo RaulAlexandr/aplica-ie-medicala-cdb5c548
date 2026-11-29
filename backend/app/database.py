@@ -423,12 +423,14 @@ class ClinicalNote(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
     finalized_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    source_ai_entry_id: Mapped[UUID | None] = mapped_column(ForeignKey("ai_entry_proposals.id", ondelete="RESTRICT"))
     revisions: Mapped[list["ClinicalNoteRevision"]] = relationship(back_populates="note", cascade="all, delete-orphan")
     __table_args__ = (
         Index("ix_clinical_notes_patient", "patient_id"),
         Index("ix_clinical_notes_appointment", "appointment_id"),
         Index("ix_clinical_notes_author", "author_id"),
         Index("ix_clinical_notes_clinic_status", "clinic_id", "status"),
+        UniqueConstraint("source_ai_entry_id", name="uq_clinical_notes_ai_entry"),
     )
 
 
@@ -683,6 +685,30 @@ class ClinicalDocument(Base):
             "(status = 'archived') = (archived_at IS NOT NULL AND archived_by_id IS NOT NULL AND archive_reason IS NOT NULL)",
             name="ck_clinical_document_archive",
         ),
+    )
+
+
+class AIEntryProposal(Base):
+    __tablename__ = "ai_entry_proposals"
+    id: Mapped[UUID] = mapped_column(UUIDType, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False)
+    patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), nullable=False)
+    appointment_id: Mapped[UUID | None] = mapped_column(ForeignKey("appointments.id", ondelete="CASCADE"))
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    source_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_document_id: Mapped[UUID | None] = mapped_column(ForeignKey("clinical_documents.id", ondelete="RESTRICT"))
+    source_fingerprint: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    note_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    proposed_content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="proposed", server_default="proposed")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+    discarded_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    __table_args__ = (
+        Index("ix_ai_entry_author_patient", "clinic_id", "patient_id", "author_id", "created_at"),
+        CheckConstraint("source_kind IN ('text', 'dictation', 'document')", name="ck_ai_entry_source_kind"),
+        CheckConstraint("status IN ('proposed', 'confirmed', 'discarded')", name="ck_ai_entry_status"),
+        CheckConstraint("(source_kind = 'document') = (source_document_id IS NOT NULL)", name="ck_ai_entry_document_source"),
     )
 
 
