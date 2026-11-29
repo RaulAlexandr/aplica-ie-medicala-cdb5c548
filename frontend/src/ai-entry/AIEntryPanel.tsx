@@ -23,7 +23,7 @@ export function AIEntryPanel({ patientId, appointmentId, user }: {
   const [editedType, setEditedType] = useState<typeof noteTypes[number]>('note');
   const docs = useQuery({ queryKey: ['ai-entry-documents', patientId], queryFn: () => listPatientDocuments(patientId), enabled: allowed && sourceKind === 'document' });
   const proposals = useQuery({ queryKey: ['ai-entry-proposals', patientId], queryFn: () => listAiEntryProposals(patientId), enabled: allowed });
-  const active = useMemo(() => proposals.data?.find(item => item.id === activeId) ?? proposals.data?.find(item => item.status === 'proposed'), [activeId, proposals.data]);
+  const active = useMemo(() => proposals.data?.find(item => item.id === activeId) ?? proposals.data?.find(item => item.status === 'proposed') ?? proposals.data?.[0], [activeId, proposals.data]);
   useEffect(() => {
     if (active && active.id !== activeId) {
       setActiveId(active.id);

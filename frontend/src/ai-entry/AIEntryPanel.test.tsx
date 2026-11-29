@@ -47,6 +47,10 @@ describe('AIEntryPanel', () => {
     expect(aiApi.confirmAiEntryProposal).toHaveBeenCalledWith('proposal-1', { note_type: 'note', content: 'Text revizuit' });
     expect(JSON.stringify(renderer.toJSON())).toContain('T05 draft created');
     renderer.unmount();
+    const reloaded = TestRenderer.create(tree());
+    await act(async () => { await flush(); });
+    expect(JSON.stringify(reloaded.toJSON())).toContain('T05 draft created');
+    reloaded.unmount();
   });
 
   it('does not expose the entry flow to non-clinical roles', () => {
