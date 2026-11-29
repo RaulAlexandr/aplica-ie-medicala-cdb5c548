@@ -1,4 +1,4 @@
-.collab-badge{display:inline-block;min-width:20px;margin-left:8px;padding:1px 6px;border-radius:999px;background:#d9534f;color:#fff;font-size:12px;font-weight:800;text-align:center}
+.collab-badge{display:inline-block;min-width:20px;margin-left:8px;padding:1px 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:12px;font-weight:800;text-align:center}
 .collab-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
 .collab-layout{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:18px;align-items:start}
 .collab-conversation{display:block;width:100%;margin-bottom:6px;padding:10px 12px;background:#f5f7f9;color:#17212b;font-weight:400;text-align:left}

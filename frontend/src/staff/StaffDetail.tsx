@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { roleLabel } from '../uiLabels';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage, getStaff, reactivateStaff, unlockStaffLogin } from '../api/client';
@@ -26,19 +27,19 @@ export function StaffDetail({ staffId }: { staffId?: string } = {}) {
     onSuccess: () => setMessage(`Autentificarea pentru ${personName} a fost deblocată. Acțiunea a fost înregistrată.`),
     onError: error => setMessage(apiErrorMessage(error)),
   });
-  if (query.isLoading) return <p className="muted">Loading staff member…</p>;
+  if (query.isLoading) return <p className="muted">Se încarcă membrul personalului…</p>;
   if (query.isError || !query.data) return <ErrorState error={query.error} />;
   const person = query.data;
   const personName = person.full_name;
   const canReactivate = !person.is_active && !managementRoles.includes(person.role);
   return <>
-    <Link to="/staff">← Staff</Link>
+    <Link to="/staff">← Personal</Link>
     <section className="card">
-      <p className="eyebrow">STAFF DETAIL</p>
+      <p className="eyebrow">DETALII PERSONAL</p>
       <h1>{person.full_name}</h1>
-      <p>{person.email} · {person.role} · {person.is_active ? 'Active' : 'Inactive'}</p>
-      <p>{person.phone || 'No phone recorded'} · {person.specialization || 'No specialization recorded'}</p>
-      <p>Upcoming active appointments: {person.upcoming_appointment_count}</p>
+      <p>{person.email} · {roleLabel(person.role)} · {person.is_active ? 'Activ' : 'Inactiv'}</p>
+      <p>{person.phone || 'Niciun telefon înregistrat'} · {person.specialization || 'Nicio specializare înregistrată'}</p>
+      <p>Programări active viitoare: {person.upcoming_appointment_count}</p>
       {canReactivate && !confirming && <button type="button" onClick={() => { setMessage(''); setConfirming(true); }}>Reactivează</button>}
       {managementRoles.includes(person.role) && person.is_active && <button type="button" className="secondary" disabled={unlock.isPending} onClick={() => { setMessage(''); unlock.mutate(); }}>Deblochează autentificarea</button>}
       {canReactivate && confirming && <div role="group" aria-label="Confirmare reactivare">

@@ -48,8 +48,8 @@ describe('clinical draft UI', () => {
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(tree('patient-B', newClient())); });
-    await waitFor(() => renderer.root.findAllByType('p').some(node => text(node).includes('No clinical records match these filters.')), 'the initial clinical-notes list');
-    const createButton = renderer.root.findAllByType('button').find(button => text(button) === 'New note or finding');
+    await waitFor(() => renderer.root.findAllByType('p').some(node => text(node).includes('Nicio înregistrare clinică nu corespunde filtrelor.')), 'the initial clinical-notes list');
+    const createButton = renderer.root.findAllByType('button').find(button => text(button) === 'Notă sau constatare nouă');
     expect(createButton).toBeDefined();
     if (!createButton) throw new Error('Expected the new-note button to be rendered');
     await act(async () => { createButton.props.onClick(); });
@@ -77,8 +77,8 @@ describe('clinical draft UI', () => {
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(tree('patient-1', newClient())); });
-    await waitFor(() => renderer.root.findAllByType('button').some(button => text(button) === 'Reopen draft'), 'the Reopen draft button');
-    const reopen = renderer.root.findAllByType('button').find(button => text(button) === 'Reopen draft');
+    await waitFor(() => renderer.root.findAllByType('button').some(button => text(button) === 'Redeschide ciorna'), 'the Reopen draft button');
+    const reopen = renderer.root.findAllByType('button').find(button => text(button) === 'Redeschide ciorna');
     expect(reopen).toBeDefined();
     if (!reopen) throw new Error('Expected the Reopen draft button after the draft loaded');
     await act(async () => { reopen.props.onClick(); });

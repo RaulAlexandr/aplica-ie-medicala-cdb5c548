@@ -5,6 +5,7 @@ import { apiErrorMessage, getAppointment, listAppointments, listProcedures, type
 import type { ToothId } from '../odontogram/types';
 import { ProcedureForm } from './ProcedureForm';
 import type { PerformedProcedure, VisitSummary } from './api';
+import { statusLabel } from '../uiLabels';
 
 const closedStatuses = new Set(['completed', 'cancelled', 'no_show']);
 
@@ -18,7 +19,7 @@ const appointmentKey = (appointmentId: string) => ['appointment', appointmentId]
 
 function visitLabel(appointment: Appointment) {
   const date = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium', timeStyle: 'short', timeZone: appointment.timezone }).format(new Date(appointment.local_start));
-  return `${date} · ${appointment.appointment_type} · ${appointment.status.replace('_', ' ')}`;
+  return `${date} · ${appointment.appointment_type} · ${statusLabel(appointment.status)}`;
 }
 
 export function PatientProcedureEntry({ patientId, patientName, appointmentSearchTerm, appointmentId, initialTooth, onCancel, onSaved }: {
@@ -103,31 +104,31 @@ export function PatientProcedureEntry({ patientId, patientName, appointmentSearc
   }
 
   const appointmentChoice = <>
-    <label>Select an eligible visit<select aria-label="Procedure visit" value={selectedAppointmentId} onChange={event => setSelectedAppointmentId(event.target.value)}>
-      <option value="">Choose a visit</option>
+    <label>Alege o vizită eligibilă<select aria-label="Vizita manoperei" value={selectedAppointmentId} onChange={event => setSelectedAppointmentId(event.target.value)}>
+      <option value="">Alege o vizită</option>
       {eligibleVisits.data?.map(visit => <option key={visit.id} value={visit.id}>{visitLabel(visit)}</option>)}
     </select></label>
-    {eligibleVisits.isLoading && <p className="muted">Loading visits for {patientName}…</p>}
-    {eligibleVisits.isError && <p className="error" role="alert">Visits could not be loaded: {apiErrorMessage(eligibleVisits.error)}</p>}
-    {!eligibleVisits.isLoading && !eligibleVisits.isError && eligibleVisits.data?.length === 0 && <p className="muted">No eligible visit exists for this patient. Select or create a visit from the calendar first.</p>}
-    <Link className="button secondary" to="/appointments">Open calendar</Link>
+    {eligibleVisits.isLoading && <p className="muted">Se încarcă vizitele pentru {patientName}…</p>}
+    {eligibleVisits.isError && <p className="error" role="alert">Vizitele nu au putut fi încărcate: {apiErrorMessage(eligibleVisits.error)}</p>}
+    {!eligibleVisits.isLoading && !eligibleVisits.isError && eligibleVisits.data?.length === 0 && <p className="muted">Pacientul nu are nicio vizită eligibilă. Alege sau creează mai întâi o vizită din calendar.</p>}
+    <Link className="button secondary" to="/appointments">Deschide calendarul</Link>
   </>;
 
-  return <section ref={panelRef} className="card clinical-record-section t07-entry-panel" aria-label="Add procedure for selected tooth">
+  return <section ref={panelRef} className="card clinical-record-section t07-entry-panel" aria-label="Adaugă manoperă pentru dintele selectat">
     <div className="detail-heading"><div><p className="eyebrow">MANOPERĂ EFECTUATĂ</p><h2>Manoperă pentru dintele FDI {initialTooth}</h2></div>
-      <button type="button" className="secondary" disabled={saving} onClick={onCancel}>Cancel</button>
+      <button type="button" className="secondary" disabled={saving} onClick={onCancel}>Renunță</button>
     </div>
-    {(selectedAppointment.isLoading || selectedAppointment.isFetching) && selectedAppointmentId && <p className="muted" role="status">Verifying the selected visit… Saving is disabled until verification completes.</p>}
-    {selectedAppointment.isError && <p className="error" role="alert">The selected visit could not be verified: {apiErrorMessage(selectedAppointment.error)} Saving is disabled until verification succeeds. <button type="button" className="secondary" onClick={() => void selectedAppointment.refetch()}>Retry visit verification</button></p>}
-    {returnedAppointment?.patient_id !== undefined && returnedAppointment.patient_id !== patientId && <p className="error" role="alert">The selected visit belongs to another patient. Choose a visit for {patientName}.</p>}
-    {returnedAppointment && returnedAppointment.patient_id === patientId && closedStatuses.has(returnedAppointment.status) && <p className="error" role="alert">This visit is {returnedAppointment.status.replace('_', ' ')} and cannot receive a new procedure. Choose another visit.</p>}
+    {(selectedAppointment.isLoading || selectedAppointment.isFetching) && selectedAppointmentId && <p className="muted" role="status">Se verifică vizita aleasă… Salvarea este dezactivată până se termină verificarea.</p>}
+    {selectedAppointment.isError && <p className="error" role="alert">Vizita aleasă nu a putut fi verificată: {apiErrorMessage(selectedAppointment.error)} Salvarea este dezactivată până când verificarea reușește. <button type="button" className="secondary" onClick={() => void selectedAppointment.refetch()}>Reîncearcă verificarea vizitei</button></p>}
+    {returnedAppointment?.patient_id !== undefined && returnedAppointment.patient_id !== patientId && <p className="error" role="alert">Vizita aleasă aparține altui pacient. Alege o vizită pentru {patientName}.</p>}
+    {returnedAppointment && returnedAppointment.patient_id === patientId && closedStatuses.has(returnedAppointment.status) && <p className="error" role="alert">Această vizită este {statusLabel(returnedAppointment.status)} și nu poate primi o manoperă nouă. Alege altă vizită.</p>}
     {!selectedAppointmentId && appointmentChoice}
     {selectedAppointmentId && !selectedAppointment.isFetching && (isSelectedAppointmentInvalid || (selectedAppointment.isError && !returnedAppointment)) && appointmentChoice}
     {appointmentForForm && <>
-      <p className="t07-verified-visit"><strong>Patient:</strong> {patientName} · <strong>Selected visit:</strong> {visitLabel(appointmentForForm)}</p>
-      {!isSelectedAppointmentInvalid && <button type="button" className="secondary t07-change-visit" disabled={saving} onClick={() => setSelectedAppointmentId('')}>Choose another visit</button>}
-      {catalog.isLoading && <p className="muted">Loading active procedure catalog…</p>}
-      {catalog.isError && <p className="error" role="alert">Procedure catalog could not be loaded: {apiErrorMessage(catalog.error)}</p>}
+      <p className="t07-verified-visit"><strong>Pacient:</strong> {patientName} · <strong>Vizită aleasă:</strong> {visitLabel(appointmentForForm)}</p>
+      {!isSelectedAppointmentInvalid && <button type="button" className="secondary t07-change-visit" disabled={saving} onClick={() => setSelectedAppointmentId('')}>Alege altă vizită</button>}
+      {catalog.isLoading && <p className="muted">Se încarcă catalogul de proceduri active…</p>}
+      {catalog.isError && <p className="error" role="alert">Catalogul de proceduri nu a putut fi încărcat: {apiErrorMessage(catalog.error)}</p>}
       {catalog.data && <ProcedureForm
         key={`${patientId}:${selectedAppointmentId}:${initialTooth}`}
         appointment={appointmentForForm}

@@ -49,7 +49,7 @@ async function until(condition: () => boolean, what: string, budgetMs = 8000) {
 }
 async function waitForProcedureForm(renderer: TestRenderer.ReactTestRenderer) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (renderer.root.findAllByProps({ 'aria-label': 'Procedure tooth' }).length) return;
+    if (renderer.root.findAllByProps({ 'aria-label': 'Dintele manoperei' }).length) return;
     await act(async () => { await flush(); });
   }
   throw new Error('Shared procedure form did not load');
@@ -99,14 +99,14 @@ describe('persistent patient odontogram', () => {
     await act(async () => { renderer = TestRenderer.create(tree('patient-A', newClient(), doctor, { patientName: appointment.patient_name!, appointmentSearchTerm: 'mara@example.test', appointmentId: appointment.id })); await flush(); });
     await waitForChart(renderer);
     clickTooth(renderer, '17');
-    click(renderer, 'Add performed procedure for this tooth');
+    click(renderer, 'Adaugă manoperă efectuată pentru acest dinte');
     await waitForProcedureForm(renderer);
     expect(getAppointment).toHaveBeenCalledWith(appointment.id);
-    expect(renderer.root.findByProps({ 'aria-label': 'Procedure tooth' }).props.value).toBe('17');
+    expect(renderer.root.findByProps({ 'aria-label': 'Dintele manoperei' }).props.value).toBe('17');
     expect(renderer.root.findAllByType('form').length).toBeGreaterThan(0);
-    const cancel = renderer.root.findAllByType('button').find(button => text(button) === 'Cancel');
+    const cancel = renderer.root.findAllByType('button').find(button => text(button) === 'Renunță');
     act(() => cancel?.props.onClick());
-    expect(renderer.root.findAllByProps({ 'aria-label': 'Add procedure for selected tooth' })).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Adaugă manoperă pentru dintele selectat' })).toHaveLength(0);
     expect(create).not.toHaveBeenCalled();
     expect(createProcedure).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();

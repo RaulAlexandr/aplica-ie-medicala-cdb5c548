@@ -79,7 +79,7 @@ describe('T24 reports route', () => {
       const r = await renderApp(role, '/reports');
       expect(pages(r)).toEqual([]);
       expect(navLinks(r)).not.toContain('/reports');
-      expect(textOf(r.root)).toContain('Overview');
+      expect(textOf(r.root)).toContain('Prezentare generală');
       await act(async () => r.unmount());
     });
   }

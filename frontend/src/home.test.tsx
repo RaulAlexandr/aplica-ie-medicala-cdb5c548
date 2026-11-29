@@ -38,8 +38,8 @@ describe('Overview greeting and clinic name', () => {
     // 13:30 UTC = 15:30 in Bucharest (EET, UTC+2).
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T13:30:00Z') });
     const text = await renderHome();
-    expect(text).toContain('Good afternoon, Radu');
-    expect(text).not.toContain('Good morning');
+    expect(text).toContain('Bună ziua, Radu');
+    expect(text).not.toContain('Bună dimineața');
     expect(text).toContain('Clinica Demo Fictivă');
     expect(text).not.toContain('4b8238d5');
   });
@@ -47,12 +47,12 @@ describe('Overview greeting and clinic name', () => {
   it('uses the clinic day boundary: 22:30 UTC is already 00:30 (night) in Bucharest', async () => {
     mockApi();
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T22:30:00Z') });
-    expect(await renderHome()).toContain('Good evening, Radu');
+    expect(await renderHome()).toContain('Bună seara, Radu');
   });
 
   it('maps hours to greetings', () => {
     expect([4, 5, 11, 12, 17, 18, 23].map(greetingForHour)).toEqual(
-      ['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening'],
+      ['Bună seara', 'Bună dimineața', 'Bună dimineața', 'Bună ziua', 'Bună ziua', 'Bună seara', 'Bună seara'],
     );
     expect(clinicHour('Europe/Bucharest', Date.parse('2026-11-20T13:30:00Z'))).toBe(15);
   });

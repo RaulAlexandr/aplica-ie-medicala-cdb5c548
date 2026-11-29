@@ -36,7 +36,7 @@ async function mount(element: JSX.Element) {
 }
 const select = (r: TestRenderer.ReactTestRenderer, label: string) => r.root.findByProps({ 'aria-label': label });
 const optionsOf = (node: TestRenderer.ReactTestInstance) => node.findAllByType('option').map(option => ({ value: option.props.value as string, disabled: Boolean(option.props.disabled) }));
-const submitButton = (r: TestRenderer.ReactTestRenderer) => r.root.findAllByType('button').find(button => textOf(button) === 'Save procedure')!;
+const submitButton = (r: TestRenderer.ReactTestRenderer) => r.root.findAllByType('button').find(button => textOf(button) === 'Salvează manopera')!;
 async function change(node: TestRenderer.ReactTestInstance, value: string) {
   await act(async () => { node.props.onChange({ target: { value } }); });
 }
@@ -63,21 +63,21 @@ describe('T07 procedure form respects the service location rule on both paths', 
     // Without a tooth chosen every service is offered.
     expect(optionsOf(r.root.findAllByType('select')[0]).filter(o => o.disabled)).toEqual([]);
     await change(r.root.findAllByType('select')[0], 'c-ext');
-    expect(optionsOf(select(r, 'Procedure tooth')).find(o => o.value === '')?.disabled).toBe(true);
+    expect(optionsOf(select(r, 'Dintele manoperei')).find(o => o.value === '')?.disabled).toBe(true);
     expect(submitButton(r).props.disabled).toBe(true);
-    expect(textOf(r.root.findByProps({ 'aria-label': 'Location rule' }))).toContain('cere un dinte FDI');
+    expect(textOf(r.root.findByProps({ 'aria-label': 'Regula de localizare' }))).toContain('cere un dinte FDI');
     await act(async () => { await r.root.findByType('form').props.onSubmit({ preventDefault: () => undefined }); });
     expect(create).not.toHaveBeenCalled();
 
-    await change(select(r, 'Procedure tooth'), '16');
+    await change(select(r, 'Dintele manoperei'), '16');
     expect(submitButton(r).props.disabled).toBe(false);
-    expect(r.root.findAllByProps({ 'aria-label': 'Location rule' })).toHaveLength(0);
+    expect(r.root.findAllByProps({ 'aria-label': 'Regula de localizare' })).toHaveLength(0);
 
     // A service recorded without a tooth clears the tooth and locks the tooth field.
     await change(r.root.findAllByType('select')[0], 'c-legacy');
     await change(r.root.findAllByType('select')[0], 'c-cons');
-    expect(select(r, 'Procedure tooth').props.value).toBe('');
-    expect(select(r, 'Procedure tooth').props.disabled).toBe(true);
+    expect(select(r, 'Dintele manoperei').props.value).toBe('');
+    expect(select(r, 'Dintele manoperei').props.disabled).toBe(true);
     expect(submitButton(r).props.disabled).toBe(false);
   });
 
@@ -91,8 +91,8 @@ describe('T07 procedure form respects the service location rule on both paths', 
     ]);
     await change(procedure, 'c-obt');
     expect(submitButton(r).props.disabled).toBe(true);
-    expect(textOf(r.root.findByProps({ 'aria-label': 'Location rule' }))).toContain('cel puțin o suprafață');
-    const occlusal = r.root.findAllByType('input').find(input => input.props.type === 'checkbox' && textOf(input.parent!).includes('Occlusal'))!;
+    expect(textOf(r.root.findByProps({ 'aria-label': 'Regula de localizare' }))).toContain('cel puțin o suprafață');
+    const occlusal = r.root.findAllByType('input').find(input => input.props.type === 'checkbox' && textOf(input.parent!).includes('Ocluzală'))!;
     await act(async () => { occlusal.props.onChange(); });
     expect(submitButton(r).props.disabled).toBe(false);
     await act(async () => { await r.root.findByType('form').props.onSubmit({ preventDefault: () => undefined }); });
@@ -103,8 +103,8 @@ describe('T07 procedure form respects the service location rule on both paths', 
     const create = vi.spyOn(clinicalApi, 'createPerformedProcedure').mockResolvedValue({ id: 'pp-2' } as clinicalApi.PerformedProcedure);
     const r = await mount(<ProcedureForm appointment={appointment} patientName="Ana Fictiv" catalog={catalog} onSaved={vi.fn()} />);
     await change(r.root.findAllByType('select')[0], 'c-legacy');
-    expect(select(r, 'Procedure tooth').props.disabled).toBe(false);
-    expect(optionsOf(select(r, 'Procedure tooth'))[0]).toEqual({ value: '', disabled: false });
+    expect(select(r, 'Dintele manoperei').props.disabled).toBe(false);
+    expect(optionsOf(select(r, 'Dintele manoperei'))[0]).toEqual({ value: '', disabled: false });
     expect(submitButton(r).props.disabled).toBe(false);
     await act(async () => { await r.root.findByType('form').props.onSubmit({ preventDefault: () => undefined }); });
     expect(create).toHaveBeenCalledWith({ appointment_id: 'appointment-1', procedure_catalog_id: 'c-legacy' });

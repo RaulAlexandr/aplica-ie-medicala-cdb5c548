@@ -166,7 +166,7 @@ export function apiErrorMessage(error: unknown): string {
     if (Array.isArray(detail)) return [...new Set(detail.map(validationMessage))].join(' ');
     if (!error.response && error.code !== AxiosError.ERR_CANCELED) return NO_SERVER_RESPONSE;
   }
-  return error instanceof Error ? error.message : 'The server returned an error. Please try again.';
+  return error instanceof Error ? error.message : 'Serverul a returnat o eroare. Încearcă din nou.';
 }
 
 export async function login(email: string, password: string) { const { data } = await api.post<AuthResponse>('/auth/login', { email, password }); saveTokens(data); return data; }

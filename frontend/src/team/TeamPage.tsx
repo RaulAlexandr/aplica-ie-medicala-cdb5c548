@@ -37,7 +37,7 @@ export function shiftsForDay(shifts: team.Shift[], day: team.ScheduleDay): team.
 }
 function friendlyError(error: unknown): string {
   const message = apiErrorMessage(error);
-  if (message.includes('ambiguous')) return 'Ora aleasă apare de două ori la trecerea la ora de iarnă. Alege mai jos prima sau a doua apariție.';
+  if (/ambiguous|ambiguă/.test(message)) return 'Ora aleasă apare de două ori la trecerea la ora de iarnă. Alege mai jos prima sau a doua apariție.';
   if (message.includes('does not exist')) return 'Ora aleasă nu există în ziua trecerii la ora de vară. Alege altă oră.';
   return message;
 }
@@ -111,7 +111,7 @@ function ShiftManager({ members, timezone }: { members: team.TeamMember[]; timez
   const cancel = useMutation({ mutationFn: () => team.cancelShift(cancelId, reason), onSuccess: () => { setCancelId(''); setReason(''); refresh(); } });
   const today = clinicDate(timezone);
   const upcoming = useQuery({ queryKey: ['team', 'schedule', 'week', mondayOf(today)], queryFn: () => team.getSchedule('week', mondayOf(today)) });
-  const ambiguous = create.error ? apiErrorMessage(create.error).includes('ambiguous') : false;
+  const ambiguous = create.error ? /ambiguous|ambiguă/.test(apiErrorMessage(create.error)) : false;
   const showFolds = ambiguous || folds.start !== '' || folds.end !== '';
   function submit(event: FormEvent) { event.preventDefault(); create.mutate(); }
   return <section className="card" aria-label="Repartizare ture">

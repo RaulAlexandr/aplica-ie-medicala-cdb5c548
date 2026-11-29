@@ -19,7 +19,7 @@ export const POLL_OPTIONS = { refetchInterval: POLL_MS, refetchIntervalInBackgro
 
 function friendlyError(error: unknown): string {
   const message = apiErrorMessage(error);
-  if (message.includes('ambiguous')) return 'Ora aleasă apare de două ori la trecerea la ora de iarnă. Alege mai jos prima sau a doua apariție.';
+  if (/ambiguous|ambiguă/.test(message)) return 'Ora aleasă apare de două ori la trecerea la ora de iarnă. Alege mai jos prima sau a doua apariție.';
   if (message.includes('does not exist')) return 'Ora aleasă nu există în ziua trecerii la ora de vară. Alege altă oră.';
   return message;
 }
@@ -294,7 +294,7 @@ function Tasks({ user, members, timezone }: { user: User; members: team.TeamMemb
     onSuccess: () => { setForm(blank); setFold(''); void client.invalidateQueries({ queryKey: ['collab', 'tasks'] }); },
   });
   const createOnce = useLockedMutate<void>(create);
-  const ambiguous = create.error ? apiErrorMessage(create.error).includes('ambiguous') : false;
+  const ambiguous = create.error ? /ambiguous|ambiguă/.test(apiErrorMessage(create.error)) : false;
   return <>
     <section className="card" aria-label="Sarcină nouă">
       <h2>Sarcină nouă</h2>

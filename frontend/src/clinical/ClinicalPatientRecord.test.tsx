@@ -97,8 +97,8 @@ describe('patient clinical record integration', () => {
       await act(async () => { await flush(); });
     }
     const rendered = renderer.toJSON();
-    expect(JSON.stringify(rendered)).toContain('Clinic time unavailable');
-    expect(JSON.stringify(rendered)).toContain('Clinic time zone could not be loaded');
+    expect(JSON.stringify(rendered)).toContain('Ora clinicii nu este disponibilă');
+    expect(JSON.stringify(rendered)).toContain('Fusul orar al clinicii nu a putut fi încărcat');
     expect(renderer.root.findAll(node => node.props.className?.split(' ').includes('patient-odontogram'))).toHaveLength(0);
     expect(JSON.stringify(rendered)).not.toContain('Jan 4, 2027');
     renderer.unmount();
@@ -144,10 +144,10 @@ describe('patient clinical record integration', () => {
 
     const renderer = TestRenderer.create(tree('patient-A', newClient()));
     for (let attempt = 0; attempt < 20; attempt += 1) {
-      if (JSON.stringify(renderer.toJSON()).includes('Clinic time zone could not be loaded')) break;
+      if (JSON.stringify(renderer.toJSON()).includes('Fusul orar al clinicii nu a putut fi încărcat')) break;
       await act(async () => { await flush(); });
     }
-    expect(JSON.stringify(renderer.toJSON())).toContain('Clinic time zone could not be loaded');
+    expect(JSON.stringify(renderer.toJSON())).toContain('Fusul orar al clinicii nu a putut fi încărcat');
     expect(renderer.root.findAllByType(PeriodontalSection)).toHaveLength(0);
     expect(renderer.root.findAllByType(DocumentsPanel)).toHaveLength(0);
     expect(listAssessments).not.toHaveBeenCalled();

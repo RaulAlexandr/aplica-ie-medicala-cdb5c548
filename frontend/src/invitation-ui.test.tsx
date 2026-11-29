@@ -35,7 +35,7 @@ describe('invitation link delivery UI', () => {
   it('renders a read-only returned link and copy control', () => {
     const html = TestRenderer.create(<InvitationLinkNotice link="https://clinic.example/staff/invitations/accept?token=raw-secret" onCopy={vi.fn()} />).toJSON();
     expect(JSON.stringify(html)).toContain('https://clinic.example/staff/invitations/accept?token=raw-secret');
-    expect(JSON.stringify(html)).toContain('Copy link');
+    expect(JSON.stringify(html)).toContain('Copiază linkul');
   });
 
   it('shows create and reissue URLs and supports clipboard fallback', async () => {
@@ -71,18 +71,18 @@ describe('invitation link delivery UI', () => {
     expect(renderer!.root.findAllByType('input').some(input => input.props.value === 'https://clinic.example/staff/invitations/accept?token=created-secret')).toBe(true);
 
     await act(async () => {
-      await button(renderer!, 'Reissue').props.onClick();
+      await button(renderer!, 'Reemite').props.onClick();
       await Promise.resolve();
     });
     expect(reissueInvitation).toHaveBeenCalledWith('invitation-1', expect.anything());
     expect(renderer!.root.findAllByType('input').some(input => input.props.value === 'https://clinic.example/staff/invitations/accept?token=reissued-secret')).toBe(true);
 
     await act(async () => {
-      await button(renderer!, 'Copy link').props.onClick();
+      await button(renderer!, 'Copiază linkul').props.onClick();
       await Promise.resolve();
     });
     expect(writeText).toHaveBeenCalledWith('https://clinic.example/staff/invitations/accept?token=reissued-secret');
-    expect(renderer!.root.findAllByProps({ role: 'alert' }).some(node => textOf(node).includes('Clipboard unavailable. Select and copy this link manually'))).toBe(true);
+    expect(renderer!.root.findAllByProps({ role: 'alert' }).some(node => textOf(node).includes('Clipboardul nu este disponibil. Selectează și copiază manual acest link'))).toBe(true);
     renderer!.unmount();
   });
 });

@@ -64,21 +64,21 @@ export function ClinicalNoteEditor({ patientId, appointmentId, user, initial, on
   }
 
   return <form className="card clinical-form" onSubmit={submit}>
-    <div className="detail-heading"><div><p className="eyebrow">{initial ? 'DRAFT' : 'NEW RECORD'}</p><h2>{initial ? 'Edit clinical draft' : 'New clinical note or finding'}</h2></div>{initial && <span className="clinical-status">Draft</span>}</div>
+    <div className="detail-heading"><div><p className="eyebrow">{initial ? 'CIORNĂ' : 'ÎNREGISTRARE NOUĂ'}</p><h2>{initial ? 'Editează ciorna clinică' : 'Notă clinică sau constatare nouă'}</h2></div>{initial && <span className="clinical-status">Ciornă</span>}</div>
     <div className="grid two clinical-form-grid">
-      {!initial && <label>Record type<select value={form.note_type} onChange={event => set('note_type', event.target.value)}><option value="note">Clinical note</option><option value="finding">Finding</option><option value="alert">Alert</option><option value="diagnosis">Diagnosis</option><option value="treatment_plan">Treatment plan</option></select></label>}
-      <label>Title (optional)<input maxLength={200} value={form.title} onChange={event => set('title', event.target.value)} /></label>
-      <label>Tooth FDI (optional)<input inputMode="numeric" maxLength={2} pattern="[1-4][1-8]" value={form.tooth_fdi} onChange={event => set('tooth_fdi', event.target.value)} placeholder="e.g. 26" /></label>
-      <label>Surface (optional)<input maxLength={100} value={form.tooth_surface} onChange={event => set('tooth_surface', event.target.value)} placeholder="e.g. occlusal, mesial" /></label>
+      {!initial && <label>Tipul înregistrării<select value={form.note_type} onChange={event => set('note_type', event.target.value)}><option value="note">Notă clinică</option><option value="finding">Constatare</option><option value="alert">Alertă</option><option value="diagnosis">Diagnostic</option><option value="treatment_plan">Plan de tratament</option></select></label>}
+      <label>Titlu (opțional)<input maxLength={200} value={form.title} onChange={event => set('title', event.target.value)} /></label>
+      <label>Dinte FDI (opțional)<input inputMode="numeric" maxLength={2} pattern="[1-4][1-8]" value={form.tooth_fdi} onChange={event => set('tooth_fdi', event.target.value)} placeholder="ex. 26" /></label>
+      <label>Suprafață (opțional)<input maxLength={100} value={form.tooth_surface} onChange={event => set('tooth_surface', event.target.value)} placeholder="ex. ocluzală, mezială" /></label>
     </div>
-    {appointmentId && !initial && <p className="muted">This note will be associated with the open visit.</p>}
-    <label>Clinical content<textarea required minLength={1} maxLength={5000} value={form.content} onChange={event => set('content', event.target.value)} /></label>
-    <label className="clinical-checkbox"><input type="checkbox" checked={form.is_alert} onChange={event => set('is_alert', event.target.checked)} /> Mark as a clinical alert</label>
-    {!isAuthor && <p className="error" role="alert">Only the draft author can edit this note.</p>}
+    {appointmentId && !initial && <p className="muted">Această notă va fi asociată vizitei deschise.</p>}
+    <label>Conținut clinic<textarea required minLength={1} maxLength={5000} value={form.content} onChange={event => set('content', event.target.value)} /></label>
+    <label className="clinical-checkbox"><input type="checkbox" checked={form.is_alert} onChange={event => set('is_alert', event.target.checked)} /> Marchează ca alertă clinică</label>
+    {!isAuthor && <p className="error" role="alert">Doar autorul ciornei poate edita această notă.</p>}
     {mutation.isError && <p className="error" role="alert">{apiErrorMessage(mutation.error)}</p>}
     <div className="clinical-actions">
-      {onCancel && <button type="button" className="secondary" disabled={mutation.isPending} onClick={onCancel}>Cancel</button>}
-      <button disabled={!isAuthor || mutation.isPending || !form.content.trim()}>{mutation.isPending ? 'Saving…' : initial ? 'Save draft' : 'Save as draft'}</button>
+      {onCancel && <button type="button" className="secondary" disabled={mutation.isPending} onClick={onCancel}>Renunță</button>}
+      <button disabled={!isAuthor || mutation.isPending || !form.content.trim()}>{mutation.isPending ? 'Se salvează…' : initial ? 'Salvează ciorna' : 'Salvează ca ciornă'}</button>
     </div>
   </form>;
 }

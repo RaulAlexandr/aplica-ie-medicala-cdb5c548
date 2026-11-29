@@ -36,18 +36,18 @@ describe('staff deactivation UI', () => {
     });
     await flush();
 
-    const deactivate = renderer.root.findAllByType('button').find(button => textOf(button) === 'Deactivate');
+    const deactivate = renderer.root.findAllByType('button').find(button => textOf(button) === 'Dezactivează');
     expect(deactivate).toBeDefined();
     await act(async () => { deactivate!.props.onClick(); });
     await flush();
 
-    expect(textOf(renderer.root)).toContain('Active');
-    expect(textOf(renderer.root)).not.toContain('Staff member deactivated.');
+    expect(textOf(renderer.root)).toContain('Activ');
+    expect(textOf(renderer.root)).not.toContain('Membrul personalului a fost dezactivat.');
 
     await act(async () => { finishRefresh([{ ...staff[0], is_active: false }]); await refreshed; });
     await flush();
-    expect(textOf(renderer.root)).toContain('Inactive');
-    expect(textOf(renderer.root)).toContain('Staff member deactivated.');
+    expect(textOf(renderer.root)).toContain('Inactiv');
+    expect(textOf(renderer.root)).toContain('Membrul personalului a fost dezactivat.');
     renderer.unmount();
     queryClient.clear();
   });
