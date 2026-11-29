@@ -42,14 +42,14 @@ def upgrade() -> None:
         op.execute("""
           CREATE FUNCTION reject_security_history_mutation() RETURNS trigger AS $$
           BEGIN RAISE EXCEPTION 'security history is append-only'; END;
-          $$ LANGUAGE plpgsql;
-          CREATE TRIGGER patient_access_log_immutable BEFORE UPDATE OR DELETE ON patient_access_log
-          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation();
-          CREATE TRIGGER login_attempts_immutable BEFORE UPDATE OR DELETE ON login_attempts
-          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation();
-          CREATE TRIGGER login_unlocks_immutable BEFORE UPDATE OR DELETE ON login_unlocks
-          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation();
+          $$ LANGUAGE plpgsql
         """)
+        op.execute("""CREATE TRIGGER patient_access_log_immutable BEFORE UPDATE OR DELETE ON patient_access_log
+          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation()""")
+        op.execute("""CREATE TRIGGER login_attempts_immutable BEFORE UPDATE OR DELETE ON login_attempts
+          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation()""")
+        op.execute("""CREATE TRIGGER login_unlocks_immutable BEFORE UPDATE OR DELETE ON login_unlocks
+          FOR EACH ROW EXECUTE FUNCTION reject_security_history_mutation()""")
     else:
         for table in ("patient_access_log", "login_attempts", "login_unlocks"):
             op.execute(f"CREATE TRIGGER {table}_immutable BEFORE UPDATE ON {table} BEGIN SELECT RAISE(ABORT, 'security history is append-only'); END")

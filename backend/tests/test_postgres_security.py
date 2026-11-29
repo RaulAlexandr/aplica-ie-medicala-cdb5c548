@@ -74,9 +74,19 @@ async def test_concurrent_failed_logins_are_serialized_and_access_log_is_immutab
     assert read.status_code == 200
     connection = await asyncpg.connect(dsn(url, url.rsplit("/", 1)[-1]))
     try:
-        with pytest.raises(asyncpg.RaiseError, match="append-only"):
-            async with connection.transaction():
-                await connection.execute("DELETE FROM patient_access_log")
+        actor_id = await connection.fetchval("SELECT id FROM users WHERE email = $1", email)
+        await connection.execute(
+            "INSERT INTO login_unlocks (id, email, actor_id, unlocked_at) VALUES ($1, $2, $3, $4)",
+            uuid4(), email, actor_id, datetime.now(UTC),
+        )
+        for table in ("patient_access_log", "login_attempts", "login_unlocks"):
+            assert await connection.fetchval(f"SELECT count(*) FROM {table}") > 0
+            with pytest.raises(asyncpg.RaiseError, match="append-only"):
+                async with connection.transaction():
+                    await connection.execute(f"UPDATE {table} SET id = id")
+            with pytest.raises(asyncpg.RaiseError, match="append-only"):
+                async with connection.transaction():
+                    await connection.execute(f"DELETE FROM {table}")
     finally:
         await connection.close()
 
