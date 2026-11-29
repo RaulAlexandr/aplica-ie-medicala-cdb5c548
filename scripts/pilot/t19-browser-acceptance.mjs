@@ -50,8 +50,8 @@ async function login(account, label) {
   });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
   await page.getByRole('link', { name: 'Echipă', exact: true }).click();
   await page.getByRole('heading', { name: 'Echipă', level: 1 }).waitFor();
   return page;

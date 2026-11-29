@@ -57,9 +57,9 @@ async function login(account, label) {
   page.on('response', response => { if (response.status() >= 400) summary.consoleErrors.push({ user: label, httpStatus: response.status(), method: response.request().method(), path: idPath(response.url()) }); });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return page;
 }
 const navNames = async page => (await page.locator('aside nav a').allInnerTexts()).map(text => text.trim());
@@ -93,7 +93,7 @@ try {
   const manager = await login(creds.manager, 'manager'); activePage = manager;
   const managerNav = await navNames(manager);
   check('manager menu has waitlist and reports links', managerNav.includes('Lista de așteptare') && managerNav.includes('Rapoarte'), { nav: managerNav });
-  await manager.getByRole('link', { name: 'Clinic setup', exact: true }).click();
+  await manager.getByRole('link', { name: 'Configurare clinică', exact: true }).click();
   const editor = manager.getByRole('region', { name: 'Editor șabloane formular' });
   await editor.waitFor();
   await editor.getByLabel('Numele șablonului nou').fill(templateName);
@@ -207,11 +207,11 @@ try {
   }
   try {
     await reception.goto(`${web}/appointments`, { waitUntil: 'domcontentloaded' });
-  await reception.getByRole('button', { name: 'Day', exact: true }).waitFor();
-  await reception.getByRole('button', { name: 'Week', exact: true }).click();
+  await reception.getByRole('button', { name: 'Zi', exact: true }).waitFor();
+  await reception.getByRole('button', { name: 'Săptămână', exact: true }).click();
   // The week view starts at this week's Monday; the slot is exactly `week` weeks ahead, so `week` clicks on Next reach it.
-  for (let hop = 0; hop < slot.week; hop += 1) await reception.getByRole('button', { name: 'Next', exact: true }).click();
-  await reception.locator('strong', { hasText: /^Week of / }).waitFor();
+  for (let hop = 0; hop < slot.week; hop += 1) await reception.getByRole('button', { name: 'Următor', exact: true }).click();
+  await reception.locator('strong', { hasText: /^Săptămâna din / }).waitFor();
   await reception.getByText('Elena Test').first().waitFor();
   const agendaText = await mainText(reception);
   check('the agenda shows the booked visit for Elena Test at the offered hour', agendaText.includes('Elena Test') && agendaText.includes(slot.hour), { hour: slot.hour });
@@ -222,7 +222,7 @@ try {
   }
   activePage = reception;
   await reception.goto(`${web}/reports`, { waitUntil: 'domcontentloaded' });
-  await reception.locator('main.content').getByText('CLINIC OVERVIEW').waitFor();
+  await reception.locator('main.content').getByText('PREZENTAREA CLINICII').waitFor();
   check('reception is redirected from /reports to the overview', new URL(reception.url()).pathname === '/');
 
   // ===================== T24 · MANAGER: report -> "Vezi înregistrările" =====================

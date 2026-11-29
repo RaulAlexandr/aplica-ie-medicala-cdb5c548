@@ -53,17 +53,17 @@ La fiecare pas: **Fă** (acțiunea) și **Observă** (ce trebuie să se întâmp
 
 ### Recepție (Radu)
 
-1. **Agenda.** Fă: *Appointments*. Observă: ziua curentă, cabinetele „Cabinet Demo 1/2”, trei vizite la 09:00 (în desfășurare), 11:00 (programată), 14:00 (confirmată), cu orele fusului clinicii, nu ale browserului. Dacă managerul a blocat un medic, un asistent sau un cabinet în ziua afișată, agenda arată deasupra programărilor secțiunea **Indisponibilități** (bloc distinct, doar citire: resursa, intervalul și motivul; se gestionează în *Clinic setup*), ca să nu programezi în gol.
-2. **Programare nouă.** Fă: **New appointment**; caută „Elena”, alege pacienta, doctorul, cabinetul, **Clinic-local start** (o zi liberă); **Appointment type** vine precompletat cu „Consultation” (poți schimba textul); **Create appointment**. Pacienții **noi** nu se creează din acest formular, ci din *Patients* → **New patient**. Observă: programarea apare în agendă; orele se introduc ca ore ale clinicii. Dacă intervalul e ocupat (medic sau cabinet), aplicația îl refuză cu mesaj.
-3. **Încasare.** Fă: *Patients* → Ioana Exemplu → secțiunea **Cont pacient**. Observă: *Servicii efectuate 400 RON*, *Încasat net 200 RON*, *Sold 200 RON de plată*; mișcarea de 50 RON apare **anulată** cu motivul ei (istoricul nu se rescrie). Fă: tip **Încasare**, sumă `100.00`, metodă **Numerar**, vizita asociată, motiv, **Înregistrează**. Observă: încasatul crește cu exact 100 RON, soldul se recalculează; un dublu clic nu înregistrează de două ori.
+1. **Agenda.** Fă: *Programări*. Observă: ziua curentă, cabinetele „Cabinet Demo 1/2”, trei vizite la 09:00 (în desfășurare), 11:00 (programată), 14:00 (confirmată), cu orele fusului clinicii, nu ale browserului. Dacă managerul a blocat un medic, un asistent sau un cabinet în ziua afișată, agenda arată deasupra programărilor secțiunea **Indisponibilități** (bloc distinct, doar citire: resursa, intervalul și motivul; se gestionează în *Configurare clinică*), ca să nu programezi în gol.
+2. **Programare nouă.** Fă: **Programare nouă**; caută „Elena”, alege pacienta, doctorul, cabinetul, **Început (ora clinicii)** (o zi liberă); **Tipul programării** vine precompletat cu „Consultation” (poți schimba textul); **Creează programarea**. Pacienții **noi** nu se creează din acest formular, ci din *Pacienți* → **Pacient nou**. Observă: programarea apare în agendă; orele se introduc ca ore ale clinicii. Dacă intervalul e ocupat (medic sau cabinet), aplicația îl refuză cu mesaj.
+3. **Încasare.** Fă: *Pacienți* → Ioana Exemplu → secțiunea **Cont pacient**. Observă: *Servicii efectuate 400 RON*, *Încasat net 200 RON*, *Sold 200 RON de plată*; mișcarea de 50 RON apare **anulată** cu motivul ei (istoricul nu se rescrie). Fă: tip **Încasare**, sumă `100.00`, metodă **Numerar**, vizita asociată, motiv, **Înregistrează**. Observă: încasatul crește cu exact 100 RON, soldul se recalculează; un dublu clic nu înregistrează de două ori.
 4. **Încasări zi.** Fă: meniul **Încasări zi**. Observă: net pe metodă (numerar/card/transfer/alta), total net, anulările listate, mențiunea că **nu este raport fiscal**.
-5. **Limite de rol.** Observă: nu ai *Clinic setup* sau *Staff*; nu poți face ajustări (doar managerul).
+5. **Limite de rol.** Observă: nu ai *Configurare clinică* sau *Personal*; nu poți face ajustări (doar managerul).
 
 ### Medic (Dr. Alex)
 
-1. **Vizita în desfășurare.** Fă: *Appointments* → vizita Ioanei → deschide vizita. Observă: manopera **REST-DEMO · FDI 16 · occlusal** *Completed*, prețul catalogului ca snapshot (400 RON), timpul activ măsurat; manopera finalizată **nu a închis vizita** (butonul **Close visit** rămâne o acțiune separată). Deschiderea fișei sau a vizitei nu pornește niciun timp.
-2. **Odontograma.** Fă: *Patients* → Ioana → **Odontogramă clinică**; apasă dintele **1.6**. Observă: constatarea *Carie* (ocluzală) **Finalizată**; 1.8 și 2.8 sunt **Lipsă**; istoricul din dreapta arată cine și când. Constatarea, tratamentul planificat și manopera efectuată sunt înregistrări distincte.
-3. **Manoperă din dinte.** Fă: pe Elena Test, apasă dintele **3.6** → **Add performed procedure for this tooth**. Formularul („MANOPERĂ EFECTUATĂ”, „Manoperă pentru dintele FDI 36”) se deschide, pagina derulează la el și primul câmp primește focusul. Alege vizita de azi („Choose a visit”), serviciul PROF-DEMO, o notă; **Save procedure**. Observă: dintele e precompletat, manopera e salvată *pending* și **timpul nu a pornit**. Fă: deschide vizita → pe cardul manoperii **Start**, **Pause**, **Resume**, **Complete**. Observă: pauza nu intră în timpul activ; panoul **Timer segments** se actualizează după fiecare pas, fără reîncărcare; pe o manoperă *în lucru* apare „**Running now:**” cu timpul activ care curge (secunde, doar afișare; totalul înregistrat rămâne cel al serverului, iar pauza nu se adaugă); vizita rămâne deschisă.
+1. **Vizita în desfășurare.** Fă: *Programări* → vizita Ioanei → deschide vizita. Observă: manopera **REST-DEMO · FDI 16 · occlusal** *finalizată*, prețul catalogului ca snapshot (400 RON), timpul activ măsurat; manopera finalizată **nu a închis vizita** (butonul **Închide vizita** rămâne o acțiune separată). Deschiderea fișei sau a vizitei nu pornește niciun timp.
+2. **Odontograma.** Fă: *Pacienți* → Ioana → **Odontogramă clinică**; apasă dintele **1.6**. Observă: constatarea *Carie* (ocluzală) **Finalizată**; 1.8 și 2.8 sunt **Lipsă**; istoricul din dreapta arată cine și când. Constatarea, tratamentul planificat și manopera efectuată sunt înregistrări distincte.
+3. **Manoperă din dinte.** Fă: pe Elena Test, apasă dintele **3.6** → **Adaugă manoperă efectuată pentru acest dinte**. Formularul („MANOPERĂ EFECTUATĂ”, „Manoperă pentru dintele FDI 36”) se deschide, pagina derulează la el și primul câmp primește focusul. Alege vizita de azi („Alege o vizită”), serviciul PROF-DEMO, o notă; **Salvează manopera**. Observă: dintele e precompletat, manopera e salvată *pending* și **timpul nu a pornit**. Fă: deschide vizita → pe cardul manoperii **Pornește**, **Pauză**, **Reia**, **Finalizează**. Observă: pauza nu intră în timpul activ; panoul **Segmente cronometru** se actualizează după fiecare pas, fără reîncărcare; pe o manoperă *în lucru* apare „**În desfășurare acum:**” cu timpul activ care curge (secunde, doar afișare; totalul înregistrat rămâne cel al serverului, iar pauza nu se adaugă); vizita rămâne deschisă.
 4. **Planul.** Fă: Ioana → **Planuri de tratament** → *Plan restaurativ demonstrativ* → **Deschide planul**. Observă: două etape, versiunea acceptată, prima manoperă **Efectuat** și legată de manopera efectuată; estimarea nu este factură.
 5. **Parodontal.** Fă: Andrei → **Evaluare parodontală**; la **Prima evaluare** alege data de acum 90 de zile, la **A doua evaluare** data de acum 2 zile; **Compară**. Observă: diferențele (adâncimile scad cu 1 mm, `Δ -1`), BOP pe a doua evaluare; evaluările vechi rămân neschimbate. Gol = nemăsurat, „Nu” = măsurat și absent.
 6. **Documente.** Fă: Elena → **Documente și imagini**; la radiografie **Vizualizează**, apoi **Mărește**. Pentru comparație bifează căsuța **Compară** de pe rândul a două imagini (radiografia și fotografia), apoi apasă **Compară imaginile** (apare deasupra listei; **Golește selecția** o anulează). Observă: imaginea se deschide autorizat, zoom 125%; fotografia și PDF-ul sunt listate; există **Descarcă** și **Arhivează**. Fișierele nu sunt accesibile fără autentificare.
@@ -71,12 +71,12 @@ La fiecare pas: **Fă** (acțiunea) și **Observă** (ce trebuie să se întâmp
 
 ### Manager (Mara)
 
-1. **Configurare.** Fă: **Clinic setup**. Observă: fusul clinicii (Europe/Bucharest), programul de lucru (inițial *Unconfigured*: programarea este permisă), cele două cabinete cu **Rename/Deactivate**, blocarea disponibilității unui medic/cabinet.
-2. **Catalog.** Fă: **Procedure catalog**. Observă: CONS-DEMO, PROF-DEMO, REST-DEMO cu durată și preț; **Edit/Deactivate**. Lista se actualizează singură după **Deactivate/Activate** sau **New procedure**. Schimbarea prețului nu modifică retroactiv manoperele deja efectuate (au tariful istoric ca snapshot).
+1. **Configurare.** Fă: **Configurare clinică**. Observă: fusul clinicii (Europe/Bucharest), programul de lucru (inițial *Neconfigurat*: programarea este permisă), cele două cabinete cu **Editează/Dezactivează**, blocarea disponibilității unui medic/cabinet.
+2. **Catalog.** Fă: **Catalog de proceduri**. Observă: CONS-DEMO, PROF-DEMO, REST-DEMO cu durată și preț; **Editează/Dezactivează**. Lista se actualizează singură după **Dezactivează/Activează** sau **Procedură nouă**. Schimbarea prețului nu modifică retroactiv manoperele deja efectuate (au tariful istoric ca snapshot).
 3. **Ajustare și anulare.** Fă: Elena → **Cont pacient** → tip **Ajustare de plată suplimentară**, sumă `10.00`, motiv, **Înregistrează**; apoi la mișcarea nouă **Anulează mișcarea**, motiv, **Confirmă anularea**. Observă: ambele mișcări rămân în istoric; efectul net este zero; doar managerul face ajustări.
-4. **Personal.** Fă: **Staff** — invitații și activare conturi. (Nu este scenariul principal al acestui demo.)
-5. **Reactivează un membru al personalului.** Fă: **Staff** → invită un asistent fictiv (email inventat) și activează contul din link; apoi pe rândul lui apasă **Deactivate**. Observă: mesajul „Staff member deactivated.”, rândul devine *Inactive*. Fă: într-o altă fereastră încearcă autentificarea cu acel cont. Observă: **autentificarea este refuzată** („Invalid email or password”), fără meniu. Fă: înapoi ca manager, deschide fișa membrului (clic pe nume) → **Reactivează** → apare o confirmare; **Renunță** nu trimite nimic, **Confirmă reactivarea** reactivează. Observă: mesajul „a fost reactivat”, istoricul contului arată reactivarea și dezactivarea; contul se poate autentifica din nou cu o sesiune nouă.
-6. **Localizări permise la un serviciu.** Fă: **Procedure catalog** → **New procedure**; câmpul **Localizări permise** are implicit „any”; alege „tooth” (dinte obligatoriu), completează codul, numele și prețul, **Save procedure**. Observă: serviciul apare marcat „dinte obligatoriu”. Fă: ca medic, deschide o vizită și alege serviciul în formularul de manoperă. Observă: **Save procedure este dezactivat**, apare nota „Location rule” („cere un dinte FDI”), opțiunea „No tooth” nu poate fi aleasă și nu se trimite nimic; serverul refuză și el cererea fără dinte. Alege un dinte (ex. 16): manopera se salvează. Serviciile existente rămân cu dintele opțional.
+4. **Personal.** Fă: **Personal** — invitații și activare conturi. (Nu este scenariul principal al acestui demo.)
+5. **Reactivează un membru al personalului.** Fă: **Personal** → invită un asistent fictiv (email inventat) și activează contul din link; apoi pe rândul lui apasă **Dezactivează**. Observă: mesajul „Membrul personalului a fost dezactivat.”, rândul devine *Inactiv*. Fă: într-o altă fereastră încearcă autentificarea cu acel cont. Observă: **autentificarea este refuzată** („Invalid email or password”), fără meniu. Fă: înapoi ca manager, deschide fișa membrului (clic pe nume) → **Reactivează** → apare o confirmare; **Renunță** nu trimite nimic, **Confirmă reactivarea** reactivează. Observă: mesajul „a fost reactivat”, istoricul contului arată reactivarea și dezactivarea; contul se poate autentifica din nou cu o sesiune nouă.
+6. **Localizări permise la un serviciu.** Fă: **Catalog de proceduri** → **Procedură nouă**; câmpul **Localizări permise** are implicit „any”; alege „tooth” (dinte obligatoriu), completează codul, numele și prețul, **Salvează procedura**. Observă: serviciul apare marcat „dinte obligatoriu”. Fă: ca medic, deschide o vizită și alege serviciul în formularul de manoperă. Observă: **Salvează manopera este dezactivat**, apare nota „Regula de localizare” („cere un dinte FDI”), opțiunea „Fără dinte” nu poate fi aleasă și nu se trimite nimic; serverul refuză și el cererea fără dinte. Alege un dinte (ex. 16): manopera se salvează. Serviciile existente rămân cu dintele opțional.
 
 
 ## 3. Limite cunoscute
@@ -87,14 +87,14 @@ La fiecare pas: **Fă** (acțiunea) și **Observă** (ce trebuie să se întâmp
 - **Formulare configurabile și anamneză (T12)** nu sunt în această versiune.
 - Datele seed sunt relative la ziua primei porniri (vizitele „azi” rămân pe acea zi). Pe altă zi, agenda „de azi” nu mai are vizite seed; cele viitoare rămân.
 - Browserul trebuie să fie pe Europe/Bucharest pentru ca orele să coincidă cu cele ale clinicii în câmpurile native.
-- Pe ecranele *Procedure catalog*, *Clinic setup* și *Staff* separatorul „·” apare ca text `·` (defect cunoscut, în afara acestui livrabil).
+- Pe ecranele *Catalog de proceduri*, *Configurare clinică* și *Personal* separatorul „·” apare ca text `·` (defect cunoscut, în afara acestui livrabil).
 - `demo-walkthrough.mjs` **adaugă date** (o programare, o încasare, o ajustare cu anulare, o manoperă): rulează-l pe o copie restaurată, nu pe baza pe care o arăți.
 
 ### Ce să nu interpretezi ca defect
 
 - **Texte în engleză amestecate cu română** și formate de dată diferite între ecrane: interfața este un pilot, nu are încă o limbă unică.
 - **Etichetele mici de deasupra titlurilor** („EVIDENȚĂ INTERNĂ — NU ESTE FACTURĂ SAU BON FISCAL”, „PLANIFICARE (NU EXECUȚIE)”, „VIZITE ȘI MANOPERE”, „MANOPERĂ EFECTUATĂ”) sunt intenționate: spun ce fel de înregistrare este.
-- **Date fictive**: nume, sume, imagini și documente sunt inventate; salutul din *Overview* urmează ora clinicii.
+- **Date fictive**: nume, sume, imagini și documente sunt inventate; salutul din *Prezentare generală* urmează ora clinicii.
 - **Fără fiscal**: nu există factură, bon sau raport fiscal; „Încasări zi” este evidență internă.
 - **Baza este locală** (SQLite pe laptop): nu se sincronizează nicăieri.
 
@@ -102,7 +102,7 @@ La fiecare pas: **Fă** (acțiunea) și **Observă** (ce trebuie să se întâmp
 
 Scrie, într-un mesaj scurt:
 
-1. **Ce:** ce ai făcut și ce ai văzut față de ce te așteptai (ex.: „am apăsat Start și cronometrul nu a pornit”).
+1. **Ce:** ce ai făcut și ce ai văzut față de ce te așteptai (ex.: „am apăsat Pornește și cronometrul nu a pornit”).
 2. **Unde:** rolul (recepție/medic/manager), pacientul fictiv, ecranul și adresa din bara browserului (fără parole), butonul apăsat.
 3. **Ora:** data și ora exactă (`hh:mm`, ora clinicii) — ajută la găsirea cererii în loguri.
 4. Opțional, o captură de ecran **fără date reale**. Nu atașa fișierul de conturi, parole sau tokenuri.
@@ -121,7 +121,7 @@ Limita T12 menționată la secțiunea 3 descriea seed-ul anterior; șablonul și
 
 ### Formulare T12
 
-- **Manager — Fă:** *Clinic setup* → editorul de formulare → „Anamneză demo fictivă”. **Observă:** șablonul publicat și întrebările condiționale.
+- **Manager — Fă:** *Configurare clinică* → editorul de formulare → „Anamneză demo fictivă”. **Observă:** șablonul publicat și întrebările condiționale.
 - **Medic — Fă:** pacientul Elena Test → formulare. **Observă:** formularul completat și trimis, cu răspunsuri demonstrative.
 
 ### Listă de așteptare și rechemări T16
@@ -136,7 +136,7 @@ Limita T12 menționată la secțiunea 3 descriea seed-ul anterior; șablonul și
 
 ### Proceduri planificate A1
 
-- **Recepție sau medic — Fă:** *Appointments* → deschide fiecare programare de azi. **Observă:** planul de servicii pentru Ioana, Andrei și Elena; planificarea rămâne distinctă de manopera efectuată.
+- **Recepție sau medic — Fă:** *Programări* → deschide fiecare programare de azi. **Observă:** planul de servicii pentru Ioana, Andrei și Elena; planificarea rămâne distinctă de manopera efectuată.
 
 ### Echipa și ture T19
 

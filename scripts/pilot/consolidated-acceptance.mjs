@@ -75,9 +75,9 @@ async function login(account, label) {
   page.on('response', response => { if (response.status() >= 400) summary.consoleErrors.push({ user: label, httpStatus: response.status(), method: response.request().method(), path: idPath(response.url()) }); });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return { context, page };
 }
 async function openPatient(page, id, name) {
@@ -155,18 +155,18 @@ try {
   check('active catalog services available', catalog.length >= 2, { services: catalog.length });
   const [svc1, svc2] = catalog;
   await page.locator('.patient-odontogram [data-tooth-id="16"]').click();
-  await page.getByRole('button', { name: 'Add performed procedure for this tooth' }).click();
-  const entry = page.getByRole('region', { name: 'Add procedure for selected tooth' });
-  await entry.getByLabel('Procedure visit').locator(`option[value="${appointment.id}"]`).waitFor({ state: 'attached' });
-  await entry.getByLabel('Procedure visit').selectOption(appointment.id);
+  await page.getByRole('button', { name: 'Adaugă manoperă efectuată pentru acest dinte' }).click();
+  const entry = page.getByRole('region', { name: 'Adaugă manoperă pentru dintele selectat' });
+  await entry.getByLabel('Vizita manoperei').locator(`option[value="${appointment.id}"]`).waitFor({ state: 'attached' });
+  await entry.getByLabel('Vizita manoperei').selectOption(appointment.id);
   const procForm = entry.locator('form.t07-procedure-form');
   await procForm.waitFor();
-  await procForm.getByLabel('Procedure from active catalog').selectOption(svc1.id);
-  check('tooth preselected from the odontogram', await procForm.getByLabel('Procedure tooth').inputValue() === '16');
+  await procForm.getByLabel('Procedură din catalogul activ').selectOption(svc1.id);
+  check('tooth preselected from the odontogram', await procForm.getByLabel('Dintele manoperei').inputValue() === '16');
   const procNote = `Obturație consolidat ${tag}`;
-  await procForm.getByLabel('Procedure notes (optional)').fill(procNote);
+  await procForm.getByLabel('Note manoperă (opțional)').fill(procNote);
   const procCreateP = respond(page, 'POST', p => p === '/api/performed-procedures');
-  await procForm.getByRole('button', { name: 'Save procedure' }).click();
+  await procForm.getByRole('button', { name: 'Salvează manopera' }).click();
   const procCreate = await procCreateP;
   const procedure = await procCreate.json();
   check('T07 procedure saved pending from tooth (no timer started)', procCreate.status() === 201 && procedure.status === 'pending' && procedure.tooth_fdi === '16', { status: procCreate.status(), procedureStatus: procedure.status });
@@ -176,10 +176,10 @@ try {
 
   // ---- Visit page: explicit timer start/pause/resume/complete; visit stays open ----
   await page.goto(`${web}/appointments/${appointment.id}/visit`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'Performed procedures', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Manopere efectuate', exact: true }).waitFor();
   const card = page.locator('article.procedure-card').filter({ hasText: procNote });
   await card.waitFor();
-  for (const [transition, label, expected] of [['start', 'Start', 'running'], ['pause', 'Pause', 'paused'], ['resume', 'Resume', 'running'], ['complete', 'Complete', 'completed']]) {
+  for (const [transition, label, expected] of [['start', 'Pornește', 'running'], ['pause', 'Pauză', 'paused'], ['resume', 'Reia', 'running'], ['complete', 'Finalizează', 'completed']]) {
     const p = respond(page, 'POST', x => x.endsWith(`/performed-procedures/${procedure.id}/${transition}`));
     await card.getByRole('button', { name: label, exact: true }).click();
     const r = await p; const body = await r.json();
@@ -197,8 +197,8 @@ try {
   const apptAfterComplete = (await doctorApi.call('GET', `/appointments/${appointment.id}`)).body;
   check('completing the procedure does not close the visit', apptAfterComplete.status !== 'completed', { appointmentStatus: apptAfterComplete.status });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await card.getByText('completed', { exact: true }).first().waitFor();
-  check('visit still offers a separate close after procedure completion', await page.getByRole('button', { name: /Close visit|Mark confirmed/ }).count() > 0);
+  await card.getByText('finalizată', { exact: true }).first().waitFor();
+  check('visit still offers a separate close after procedure completion', await page.getByRole('button', { name: /Închide vizita|Marchează confirmată/ }).count() > 0);
   await shot(page, 'visit-timer-completed-visit-open');
 
   // ---- T08: plan created in the UI and linked to the performed procedure ----
@@ -236,7 +236,7 @@ try {
   check('default periodontal clinical date is the clinic day', await paro.getByLabel('Data clinică pentru o evaluare nouă').inputValue() === expectedClinicDay, { expectedClinicDay });
   await paro.getByRole('button', { name: 'Evaluare nouă' }).click();
   await page.locator('.periodontal-editor').waitFor();
-  await page.getByLabel('Dinte FDI').selectOption('16');
+  await page.locator('.periodontal-editor').getByLabel('Dinte FDI').selectOption('16');
   const site = page.locator('.periodontal-sites fieldset').first();
   await site.getByLabel('Adâncime (mm)').fill('4');
   await site.getByLabel('BOP').selectOption('yes');
@@ -244,7 +244,7 @@ try {
   await page.getByRole('button', { name: 'Salvează și finalizează' }).click();
   check('first periodontal assessment finalized', (await finP).status() === 200);
   await page.getByRole('button', { name: 'Creează reevaluare ulterioară' }).click();
-  await page.getByLabel('Dinte FDI').selectOption('16');
+  await page.locator('.periodontal-editor').getByLabel('Dinte FDI').selectOption('16');
   await page.locator('.periodontal-sites fieldset').first().getByLabel('Adâncime (mm)').fill('3');
   finP = respond(page, 'POST', p => p.endsWith('/finalize'));
   await page.getByRole('button', { name: 'Salvează și finalizează' }).click();
@@ -304,20 +304,20 @@ try {
   await plansOf(page).getByRole('article', { name: `Rezumat ${planTitle}` }).waitFor();
   const historyOptions = await paroOf(page).getByLabel('Istoric').locator('option').evaluateAll(o => o.map(x => x.value).filter(Boolean));
   const recordText = await page.locator('.clinical-record').innerText();
-  check('after full reload: finding, procedure, plan, assessments and document persist', recordText.includes(procedure.procedure_code) && recordText.includes('completed')
+  check('after full reload: finding, procedure, plan, assessments and document persist', recordText.includes(procedure.procedure_code) && recordText.includes('finalizată')
     && paroRows.every(r => historyOptions.includes(r.id)) && await page.locator('.patient-odontogram').count() === 1, { assessmentsInHistory: historyOptions.length });
   await shot(page, 'doctor-record-after-reload');
 
   // ---- Visit closed as a separate action ----
   await page.goto(`${web}/appointments/${appointment.id}/visit`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'Performed procedures', exact: true }).waitFor();
-  for (const label of ['Mark confirmed', 'Mark arrived', 'Mark in progress']) {
+  await page.getByRole('heading', { name: 'Manopere efectuate', exact: true }).waitFor();
+  for (const label of ['Marchează confirmată', 'Marchează sosită', 'Marchează în desfășurare']) {
     const p = respond(page, 'PATCH', x => x.endsWith(`/appointments/${appointment.id}/status`));
     await page.getByRole('button', { name: label, exact: true }).click();
     await p;
   }
   const closeP = respond(page, 'PATCH', x => x.endsWith(`/appointments/${appointment.id}/status`));
-  await page.getByRole('button', { name: 'Close visit', exact: true }).click();
+  await page.getByRole('button', { name: 'Închide vizita', exact: true }).click();
   const closed = await (await closeP).json();
   check('visit closed only by the separate close action', closed.status === 'completed', { appointmentStatus: closed.status });
   await doctor.context.close();

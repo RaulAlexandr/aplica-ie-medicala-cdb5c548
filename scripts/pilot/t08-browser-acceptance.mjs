@@ -54,9 +54,9 @@ async function login(account) {
   });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return { context, page };
 }
 async function openPatient(page, id) {
@@ -210,7 +210,7 @@ try {
   await page.getByRole('button', { name: 'Înapoi la planuri' }).click();
   await panel.getByRole('button', { name: 'Plan nou' }).click();
   await page.getByLabel('Titlul planului').fill('Ciornă care nu trebuie transferată');
-  await page.getByRole('link', { name: 'Patients', exact: true }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).click();
   await page.locator(`a[href="/patients/${patientB.id}"]`).click();
   await page.getByRole('region', { name: 'Planuri de tratament' }).getByText('Pacientul nu are planuri de tratament.').waitFor();
   check('patient switch does not carry the form or plans', await page.getByLabel('Titlul planului').count() === 0 && await page.getByText(title).count() === 0);

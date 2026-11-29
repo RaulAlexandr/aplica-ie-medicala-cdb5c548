@@ -77,15 +77,15 @@ async function loginContext(account, role) {
   observePage(page, role);
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Patients', exact: true }).click();
-  await page.getByRole('heading', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).click();
+  await page.getByRole('heading', { name: 'Pacienți', exact: true }).waitFor();
   return { context, page };
 }
 async function visitPatient(page, id) {
-  await page.getByRole('link', { name: 'Patients', exact: true }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).click();
   await page.locator(`a[href="/patients/${id}"]`).click();
   await page.getByRole('heading', { level: 1 }).waitFor();
 }
@@ -105,7 +105,7 @@ async function authApi(account, role) {
 }
 try {
   const { context: doctorContext, page } = await loginContext(creds.doctor, 'doctor');
-  await page.getByRole('heading', { name: 'Patients', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Pacienți', exact: true }).waitFor();
   const patientLinks = await page.locator('.list article a[href^="/patients/"]').evaluateAll(links => links.map(a => ({ href: a.getAttribute('href'), name: a.innerText.trim() })));
   check('doctor sees seeded patients', patientLinks.length >= 2, { count: patientLinks.length });
   const patientA = patientLinks[0].href.split('/').at(-1);
@@ -190,10 +190,10 @@ try {
   // Create and finalize T05 note entirely through the UI.
   const noteTitle = uniq('timeline note');
   const noteContent = uniq('timeline content');
-  await page.getByRole('button', { name: 'New note or finding' }).click();
-  await page.getByLabel('Title (optional)').fill(noteTitle);
-  await page.getByLabel('Clinical content').fill(noteContent);
-  const noteCreate = await observeAction(page, 'create T05 note', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/clinical-notes', () => page.getByRole('button', { name: 'Save as draft' }).click());
+  await page.getByRole('button', { name: 'Notă sau constatare nouă' }).click();
+  await page.getByLabel('Titlu (opțional)').fill(noteTitle);
+  await page.getByLabel('Conținut clinic').fill(noteContent);
+  const noteCreate = await observeAction(page, 'create T05 note', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/clinical-notes', () => page.getByRole('button', { name: 'Salvează ca ciornă' }).click());
   check('T05 draft note created through UI', noteCreate.status() === 201, { status: noteCreate.status() });
   const note = await noteCreate.json();
   const noteCard = page.locator('.clinical-list-item').filter({ has: page.getByRole('heading', { name: noteTitle, exact: true }) });
@@ -207,14 +207,14 @@ try {
     }
     return noteFinalizeObserved && r.request().method() === 'GET' && pathname.endsWith(`/api/clinical-notes/patients/${patientA}/timeline`);
   }, { timeout: 8000 }).then(response => response, () => null);
-  const noteFinalize = await observeAction(page, 'finalize T05 note', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/api/clinical-notes/${note.id}/finalize`), () => noteCard.getByRole('button', { name: 'Finalize note' }).click());
+  const noteFinalize = await observeAction(page, 'finalize T05 note', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/api/clinical-notes/${note.id}/finalize`), () => noteCard.getByRole('button', { name: 'Finalizează nota' }).click());
   const timelineRes = await timelineResponseP;
   check('timeline request observed after finalize', Boolean(timelineRes), { requestObserved: Boolean(timelineRes) });
   check('T05 note finalized via API', noteFinalize.status() === 200, { status: noteFinalize.status() });
   const events = await timelineRes.json();
   const noteEvents = events.filter(e => e.entity_id === note.id || e.source_id === note.id || e.title?.includes(noteTitle));
   check('automatic timeline projection after finalize', noteEvents.length > 0 && timelineRes.status() === 200, { status: timelineRes.status(), eventCount: noteEvents.length, refreshEndpointUsed: false });
-  await page.getByRole('heading', { name: 'Timeline', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Cronologie', exact: true }).waitFor();
   await page.getByText(noteTitle, { exact: true }).waitFor();
   const noteEventIdsBefore = noteEvents.map(e => e.id).sort();
   await page.reload();
@@ -229,23 +229,23 @@ try {
 
   // T07 path one: start from a selected tooth in the patient chart.
   await page.locator('[data-tooth-id="16"]').click();
-  await page.getByRole('button', { name: 'Add performed procedure for this tooth' }).click();
-  const entry = page.getByRole('region', { name: 'Add procedure for selected tooth' });
-  await entry.getByLabel('Procedure visit').waitFor();
-  const eligibleVisit = entry.getByLabel('Procedure visit');
+  await page.getByRole('button', { name: 'Adaugă manoperă efectuată pentru acest dinte' }).click();
+  const entry = page.getByRole('region', { name: 'Adaugă manoperă pentru dintele selectat' });
+  await entry.getByLabel('Vizita manoperei').waitFor();
+  const eligibleVisit = entry.getByLabel('Vizita manoperei');
   const eligibleOptions = await eligibleVisit.locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
   check('T07 chart path has eligible visit', eligibleOptions.length > 0, { eligibleVisitCount: eligibleOptions.length });
   // The T33 seed also has an in-progress visit; this flow advances the visit from the start, so prefer a scheduled one.
   const eligibleLabels = await eligibleVisit.locator('option').evaluateAll(options => options.filter(option => option.value).map(option => ({ value: option.value, text: option.textContent ?? '' })));
-  await eligibleVisit.selectOption(eligibleLabels.find(option => /scheduled/.test(option.text))?.value ?? eligibleOptions[0]);
+  await eligibleVisit.selectOption(eligibleLabels.find(option => /programată/.test(option.text))?.value ?? eligibleOptions[0]);
   const chartProcedureForm = entry.locator('form.t07-procedure-form');
   await chartProcedureForm.waitFor();
-  const chartCatalogOptions = await chartProcedureForm.getByLabel('Procedure from active catalog').locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+  const chartCatalogOptions = await chartProcedureForm.getByLabel('Procedură din catalogul activ').locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
   check('T07 chart path has active procedure', chartCatalogOptions.length > 0, { catalogCount: chartCatalogOptions.length });
-  await chartProcedureForm.getByLabel('Procedure from active catalog').selectOption(chartCatalogOptions[0]);
+  await chartProcedureForm.getByLabel('Procedură din catalogul activ').selectOption(chartCatalogOptions[0]);
   const firstProcedureNote = uniq('T07 chart path');
-  await chartProcedureForm.getByLabel('Procedure notes (optional)').fill(firstProcedureNote);
-  const chartCreate = await observeAction(page, 'create procedure from odontogram', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => chartProcedureForm.getByRole('button', { name: 'Save procedure' }).click());
+  await chartProcedureForm.getByLabel('Note manoperă (opțional)').fill(firstProcedureNote);
+  const chartCreate = await observeAction(page, 'create procedure from odontogram', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => chartProcedureForm.getByRole('button', { name: 'Salvează manopera' }).click());
   const chartProcedure = await chartCreate.json();
   check('T07 chart path saved one pending procedure', chartCreate.status() === 201 && chartProcedure.status === 'pending' && chartProcedure.tooth_fdi === '16', { status: chartCreate.status(), procedureStatus: chartProcedure.status, tooth: chartProcedure.tooth_fdi, procedureId: chartProcedure.id });
 
@@ -253,18 +253,18 @@ try {
   await page.reload();
   const visitUrl = `/appointments/${chartProcedure.appointment_id}/visit`;
   await page.goto(`${web}${visitUrl}`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'Performed procedures', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Manopere efectuate', exact: true }).waitFor();
   const visitProcedureForm = page.locator('form.t07-procedure-form');
   await visitProcedureForm.waitFor();
-  const visitCatalogOptions = await visitProcedureForm.getByLabel('Procedure from active catalog').locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+  const visitCatalogOptions = await visitProcedureForm.getByLabel('Procedură din catalogul activ').locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
   check('T07 visit path has active procedure', visitCatalogOptions.length > 0, { catalogCount: visitCatalogOptions.length });
-  const visitCatalogSelect = visitProcedureForm.getByLabel('Procedure from active catalog');
+  const visitCatalogSelect = visitProcedureForm.getByLabel('Procedură din catalogul activ');
   const selectedCatalogId = chartProcedure.procedure_catalog_id;
   check('F06 selected service is the pre-existing procedure service', visitCatalogOptions.includes(selectedCatalogId), { selectedCatalogId });
   await visitCatalogSelect.selectOption(selectedCatalogId);
-  await visitProcedureForm.getByLabel('Procedure tooth').selectOption('17');
+  await visitProcedureForm.getByLabel('Dintele manoperei').selectOption('17');
   const secondProcedureNote = uniq('T07 visit path');
-  const visitProcedureNotes = visitProcedureForm.getByLabel('Procedure notes (optional)');
+  const visitProcedureNotes = visitProcedureForm.getByLabel('Note manoperă (opțional)');
   await visitProcedureNotes.fill(secondProcedureNote);
 
   // F06: a stale active-catalog selection cannot create after deactivation.
@@ -273,17 +273,17 @@ try {
   const deactivatedCatalog = await f06ManagerApi.post(`/procedures/${selectedCatalogId}/deactivate`);
   const deactivatedCatalogJson = await deactivatedCatalog.json();
   check('F06 service deactivated while visit form remains open', deactivatedCatalog.status() === 200 && deactivatedCatalogJson.is_active === false, { status: deactivatedCatalog.status(), isActive: deactivatedCatalogJson.is_active });
-  const staleCreate = await observeAction(page, 'reject stale inactive service selection', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => visitProcedureForm.getByRole('button', { name: 'Save procedure' }).click());
+  const staleCreate = await observeAction(page, 'reject stale inactive service selection', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => visitProcedureForm.getByRole('button', { name: 'Salvează manopera' }).click());
   const staleFormAlert = page.getByRole('alert').filter({ hasText: 'inactive catalog service' });
   await staleFormAlert.waitFor();
   check('F06 stale selection rejected with controlled message', staleCreate.status() === 409 && await staleFormAlert.count() === 1, { status: staleCreate.status(), visibleMessage: (await staleFormAlert.innerText()).trim() });
-  check('F06 rejected create preserves selected service and form fields', await visitCatalogSelect.inputValue() === selectedCatalogId && await visitProcedureForm.getByLabel('Procedure tooth').inputValue() === '17' && await visitProcedureNotes.inputValue() === secondProcedureNote, { selectedServicePreserved: await visitCatalogSelect.inputValue() === selectedCatalogId, toothPreserved: await visitProcedureForm.getByLabel('Procedure tooth').inputValue() === '17', notesPreserved: await visitProcedureNotes.inputValue() === secondProcedureNote });
+  check('F06 rejected create preserves selected service and form fields', await visitCatalogSelect.inputValue() === selectedCatalogId && await visitProcedureForm.getByLabel('Dintele manoperei').inputValue() === '17' && await visitProcedureNotes.inputValue() === secondProcedureNote, { selectedServicePreserved: await visitCatalogSelect.inputValue() === selectedCatalogId, toothPreserved: await visitProcedureForm.getByLabel('Dintele manoperei').inputValue() === '17', notesPreserved: await visitProcedureNotes.inputValue() === secondProcedureNote });
   const proceduresBeforeRetryResponse = await f06DoctorApi.get(`/performed-procedures?appointment_id=${chartProcedure.appointment_id}`);
   const proceduresBeforeRetry = await proceduresBeforeRetryResponse.json();
   check('F06 rejected create has no new procedure side effect', proceduresBeforeRetryResponse.ok() && !proceduresBeforeRetry.some(item => item.notes === secondProcedureNote), { status: proceduresBeforeRetryResponse.status(), matchingProcedures: proceduresBeforeRetry.filter(item => item.notes === secondProcedureNote).length });
   const existingProcedureCard = page.locator('article.procedure-card').filter({ hasText: firstProcedureNote });
-  check('F06 pre-existing procedure remains visible while service is disabled', await existingProcedureCard.count() === 1 && await existingProcedureCard.getByText('pending', { exact: true }).count() > 0, { cardCount: await existingProcedureCard.count() });
-  const existingProcedureStart = await observeAction(page, 'execute pre-existing procedure after catalog deactivation', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/performed-procedures/${chartProcedure.id}/start`), () => existingProcedureCard.getByRole('button', { name: 'Start', exact: true }).click());
+  check('F06 pre-existing procedure remains visible while service is disabled', await existingProcedureCard.count() === 1 && await existingProcedureCard.getByText('în așteptare', { exact: true }).count() > 0, { cardCount: await existingProcedureCard.count() });
+  const existingProcedureStart = await observeAction(page, 'execute pre-existing procedure after catalog deactivation', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/performed-procedures/${chartProcedure.id}/start`), () => existingProcedureCard.getByRole('button', { name: 'Pornește', exact: true }).click());
   const startedExistingProcedure = await existingProcedureStart.json();
   check('F06 pre-existing procedure remains executable after deactivation', existingProcedureStart.status() === 200 && startedExistingProcedure.status === 'running', { status: existingProcedureStart.status(), procedureStatus: startedExistingProcedure.status });
   const existingAfterDeactivate = await f06DoctorApi.get(`/performed-procedures/${chartProcedure.id}`);
@@ -292,7 +292,7 @@ try {
   const reactivatedCatalog = await f06ManagerApi.post(`/procedures/${selectedCatalogId}/activate`);
   const reactivatedCatalogJson = await reactivatedCatalog.json();
   check('F06 service reactivated for remaining T07 acceptance', reactivatedCatalog.status() === 200 && reactivatedCatalogJson.is_active === true, { status: reactivatedCatalog.status(), isActive: reactivatedCatalogJson.is_active });
-  const visitCreate = await observeAction(page, 'create procedure from visit after service reactivation', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => visitProcedureForm.getByRole('button', { name: 'Save procedure' }).click());
+  const visitCreate = await observeAction(page, 'create procedure from visit after service reactivation', r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures', () => visitProcedureForm.getByRole('button', { name: 'Salvează manopera' }).click());
   const visitProcedure = await visitCreate.json();
   check('T07 visit path saved one pending procedure', visitCreate.status() === 201 && visitProcedure.status === 'pending' && visitProcedure.tooth_fdi === '17', { status: visitCreate.status(), procedureStatus: visitProcedure.status, tooth: visitProcedure.tooth_fdi, procedureId: visitProcedure.id });
   await f06ManagerApi.dispose();
@@ -312,7 +312,7 @@ try {
   const timerCard = page.locator('article.procedure-card').filter({ hasText: firstProcedureNote });
   check('timer target resolves to one procedure', await timerCard.count() === 1, { count: await timerCard.count() });
   const timerActions = [
-    ['pause', 'Pause', 'paused'], ['resume', 'Resume', 'running'], ['complete', 'Complete', 'completed'],
+    ['pause', 'Pauză', 'paused'], ['resume', 'Reia', 'running'], ['complete', 'Finalizează', 'completed'],
   ];
   for (const [transition, label, expectedStatus] of timerActions) {
     const response = await observeAction(page, `explicit procedure timer ${transition}`, r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/performed-procedures/${chartProcedure.id}/${transition}`), () => timerCard.getByRole('button', { name: label, exact: true }).click());
@@ -321,19 +321,19 @@ try {
   }
   await page.reload();
   await page.getByText(firstProcedureNote, { exact: true }).waitFor();
-  check('completed timer persists after reload', await timerCard.getByText('completed', { exact: true }).count() > 0, { statusVisible: await timerCard.getByText('completed', { exact: true }).count() > 0 });
+  check('completed timer persists after reload', await timerCard.getByText('finalizată', { exact: true }).count() > 0, { statusVisible: await timerCard.getByText('completed', { exact: true }).count() > 0 });
 
   // Resolve the second pending procedure, then close the visit as a separate UI action.
   const secondCard = page.locator('article.procedure-card').filter({ hasText: secondProcedureNote });
   check('second T07 procedure has one card', await secondCard.count() === 1, { count: await secondCard.count() });
-  const cancelResponse = await observeAction(page, 'resolve second T07 procedure', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/performed-procedures/${visitProcedure.id}/cancel`), () => secondCard.getByRole('button', { name: 'Cancel', exact: true }).click());
+  const cancelResponse = await observeAction(page, 'resolve second T07 procedure', r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/performed-procedures/${visitProcedure.id}/cancel`), () => secondCard.getByRole('button', { name: 'Anulează', exact: true }).click());
   check('second T07 procedure resolved', cancelResponse.status() === 200, { status: cancelResponse.status() });
-  for (const [status, label] of [['confirmed', 'Mark confirmed'], ['arrived', 'Mark arrived'], ['in_progress', 'Mark in progress']]) {
+  for (const [status, label] of [['confirmed', 'Marchează confirmată'], ['arrived', 'Marchează sosită'], ['in_progress', 'Marchează în desfășurare']]) {
     const response = await observeAction(page, `advance visit to ${status}`, r => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(`/appointments/${chartProcedure.appointment_id}/status`), () => page.getByRole('button', { name: label, exact: true }).click());
     const result = await response.json();
     check(`visit status ${status} saved`, response.status() === 200 && result.status === status, { status: response.status(), appointmentStatus: result.status });
   }
-  const closeResponse = await observeAction(page, 'close visit separately', r => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(`/appointments/${chartProcedure.appointment_id}/status`), () => page.getByRole('button', { name: 'Close visit', exact: true }).click());
+  const closeResponse = await observeAction(page, 'close visit separately', r => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(`/appointments/${chartProcedure.appointment_id}/status`), () => page.getByRole('button', { name: 'Închide vizita', exact: true }).click());
   const closedVisit = await closeResponse.json();
   check('visit closed as a separate action', closeResponse.status() === 200 && closedVisit.status === 'completed', { status: closeResponse.status(), appointmentStatus: closedVisit.status });
   await visitApi.dispose();
