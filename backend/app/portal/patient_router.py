@@ -338,11 +338,12 @@ async def request_reschedule(patient_id: UUID, appointment_id: UUID, payload: Re
                              ctx: PortalContext = Depends(get_portal_context), db: AsyncSession = Depends(get_db)):
     patient = await linked_patient(db, ctx, patient_id)
     appointment = await _own_appointment(db, ctx, patient, appointment_id)
+    account_id, appointment_id = ctx.account.id, appointment.id
 
     async def replay():
         prior = await db.scalar(select(PortalRescheduleRequest).where(
-            PortalRescheduleRequest.account_id == ctx.account.id, PortalRescheduleRequest.client_request_id == payload.client_request_id))
-        if prior and (prior.appointment_id != appointment.id or prior.message != payload.message):
+            PortalRescheduleRequest.account_id == account_id, PortalRescheduleRequest.client_request_id == payload.client_request_id))
+        if prior and (prior.appointment_id != appointment_id or prior.message != payload.message):
             raise HTTPException(409, "Cheia cererii a fost folosită pentru altă cerere.")
         return prior
 
