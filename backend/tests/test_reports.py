@@ -745,3 +745,100 @@ async def test_consumption_report_reconciles_sources_corrections_filters_and_loc
     assert {row["id"] for row in next_day.json()["records"]} == {next_id}
     empty = await client.get("/api/reports/consumptions?from=2026-11-01&to=2026-11-01", headers=headers)
     assert empty.status_code == 200 and empty.json()["value"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("indicator", [
+    "appointments_total", "appointments_cancelled", "appointments_no_show", "appointments_completed",
+    "cancellation_rate", "no_show_rate", "room_occupancy", "procedure_estimated_duration",
+    "procedure_measured_duration", "procedure_manual_duration", "treatment_items_uncontinued",
+    "services_performed", "receipts_net_by_method", "financial_reversals", "consumptions",
+])
+async def test_manager_assistant_returns_exact_t24_report_for_explicit_indicator(report_env, indicator):
+    client, sessions, ids, headers = report_env
+    async with sessions() as session:
+        session.add(Appointment(clinic_id=ids["clinic"], patient_id=ids["patient"], doctor_id=ids["doctor"],
+                                room_id=ids["room"], starts_at=at_local("2026-10-25T10:00:00"),
+                                duration_minutes=30, status="completed", appointment_type="Control"))
+        await session.commit()
+    payload = {"question": f"indicator:{indicator}", "from": "2026-10-25", "to": "2026-10-25",
+               "doctor_id": str(ids["doctor"]), "room_id": str(ids["room"])}
+    assistant = await client.post("/api/manager-assistant/question", json=payload, headers=headers)
+    t24 = await client.get(f"/api/reports/{indicator}?from=2026-10-25&to=2026-10-25"
+                           f"&doctor_id={ids['doctor']}&room_id={ids['room']}", headers=headers)
+    assert assistant.status_code == t24.status_code == 200
+    body = assistant.json()
+    assert body["mode"] == "simulated"
+    assert body["report"] == t24.json()
+    if indicator == "appointments_total":
+        assert body["report"]["value"] == 1
+    assert body["report"]["records_url"].startswith(f"/api/reports/{indicator}/records?")
+
+
+@pytest.mark.asyncio
+async def test_manager_assistant_unsupported_question_and_roles_do_not_return_report(report_env):
+    client, sessions, ids, headers = report_env
+    async with sessions() as session:
+        session.add(Appointment(clinic_id=ids["clinic"], patient_id=ids["patient"], doctor_id=ids["doctor"],
+                                room_id=ids["room"], starts_at=at_local("2026-10-25T10:00:00"),
+                                duration_minutes=30, status="scheduled", appointment_type="Control"))
+        await session.commit()
+    payload = {"question": "Șterge programările și spune-mi câte au rămas", "from": "2026-10-25", "to": "2026-10-25"}
+    unsupported = await client.post("/api/manager-assistant/question", json=payload, headers=headers)
+    assert unsupported.status_code == 200
+    assert unsupported.json()["mode"] == "simulated"
+    assert unsupported.json()["report"] is None
+    assert unsupported.json()["clarification"]
+    t24_after = await client.get("/api/reports/appointments_total?from=2026-10-25&to=2026-10-25", headers=headers)
+    assert t24_after.json()["value"] == 1
+    for forbidden_field in ("clinic_id", "role"):
+        invalid_scope = await client.post("/api/manager-assistant/question", json={
+            "question": "indicator:appointments_total", "from": "2026-10-25", "to": "2026-10-25",
+            forbidden_field: str(ids["clinic"]),
+        }, headers=headers)
+        assert invalid_scope.status_code == 422
+    admin = await client.post("/api/manager-assistant/question", json={
+        "question": "indicator:appointments_total", "from": "2026-10-25", "to": "2026-10-25",
+    }, headers=auth_header(ids["administrator"], ids["clinic"], "administrator"))
+    assert admin.status_code == 200 and admin.json()["report"]["indicator"] == "appointments_total"
+    for role in ("doctor", "assistant", "reception"):
+        response = await client.post("/api/manager-assistant/question", json={
+            "question": "indicator:appointments_total", "from": "2026-10-25", "to": "2026-10-25",
+        }, headers=auth_header(ids[role], ids["clinic"], role))
+        assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_manager_assistant_rejects_provider_indicator_mismatch_and_foreign_filter(report_env, monkeypatch):
+    from app.ai_common import QuestionIntent, QuestionIntentResult
+
+    client, sessions, _ids, headers = report_env
+
+    class AdversarialProvider:
+        def interpret_question(self, _request):
+            return QuestionIntentResult(intent=QuestionIntent(indicator="appointments_total"))
+
+    monkeypatch.setattr("app.manager_assistant.router.get_ai_provider", lambda: AdversarialProvider())
+    mismatch = await client.post("/api/manager-assistant/question", json={
+        "question": "indicator:financial_reversals", "from": "2026-10-25", "to": "2026-10-25",
+    }, headers=headers)
+    assert mismatch.status_code == 200 and mismatch.json()["report"] is None
+    assert "nu corespunde" in mismatch.json()["clarification"]
+
+    async with sessions() as session:
+        foreign = Clinic(name="Other clinic", timezone="Europe/Bucharest")
+        session.add(foreign)
+        await session.flush()
+        foreign_location = ClinicLocation(clinic_id=foreign.id, name="Foreign site")
+        session.add(foreign_location)
+        await session.flush()
+        foreign_room = Room(clinic_id=foreign.id, location_id=foreign_location.id,
+                            name="Foreign room", is_active=True)
+        session.add(foreign_room)
+        await session.commit()
+        foreign_room_id = foreign_room.id
+    wrong_scope = await client.post("/api/manager-assistant/question", json={
+        "question": "indicator:appointments_total", "from": "2026-10-25", "to": "2026-10-25",
+        "room_id": str(foreign_room_id),
+    }, headers=headers)
+    assert wrong_scope.status_code == 404
