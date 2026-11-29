@@ -46,8 +46,9 @@ async def test_parallel_evaluation_creates_one_execution_and_task(postgres_autom
     auth = {"Authorization": f"Bearer {registration.json()['access_token']}"}
     manager = (await client.get("/api/auth/me", headers=auth)).json()
     async with sessions() as db:
+        manager_user = await db.get(User, UUID(manager["id"]))
         doctor = User(clinic_id=UUID(manager["clinic_id"]), email=f"doctor-{uuid4().hex}@example.com", password_hash="unused", full_name="Medic fictiv", role="doctor", is_active=True)
-        room = Room(clinic_id=UUID(manager["clinic_id"]), name=f"Cabinet {uuid4().hex[:8]}", is_active=True)
+        room = Room(clinic_id=UUID(manager["clinic_id"]), location_id=manager_user.default_location_id, name=f"Cabinet {uuid4().hex[:8]}", is_active=True)
         patient = Patient(clinic_id=UUID(manager["clinic_id"]), first_name="Pacient", last_name="Fictiv")
         db.add_all([doctor, room, patient])
         await db.flush()

@@ -18,6 +18,7 @@ from app.appointments.router import AppointmentUpdate, update_appointment
 from app.comms import adapters, service
 from app.comms.models import CommConsent, CommOutbox, CommOutboxEvent, CommSettings
 from app.database import Appointment, AppointmentHistory, Clinic, Patient, Room, User
+from app.locations.models import ClinicLocation
 
 pytestmark = pytest.mark.postgres
 ZONE = ZoneInfo("Europe/Bucharest")
@@ -79,9 +80,12 @@ async def seed(sessions, appointments=1, first_start=None):
         clinic = Clinic(name="Clinică fictivă", timezone="Europe/Bucharest")
         s.add(clinic)
         await s.flush()
+        location = ClinicLocation(clinic_id=clinic.id, name="Principal")
+        s.add(location)
+        await s.flush()
         user = User(clinic_id=clinic.id, email=f"{uuid4().hex}@example.com", password_hash="x", full_name="Medic Fictiv", role="doctor")
         patient = Patient(clinic_id=clinic.id, first_name="Ana", last_name="Fictiv", phone="+40700000001", email="ana@example.com")
-        room = Room(clinic_id=clinic.id, name="Cabinet 1")
+        room = Room(clinic_id=clinic.id, location_id=location.id, name="Cabinet 1")
         s.add_all([user, patient, room])
         await s.flush()
         s.add_all([CommConsent(clinic_id=clinic.id, patient_id=patient.id, channel=c, granted=True, source="in_person", recorded_by_id=user.id) for c in ("sms", "email")])

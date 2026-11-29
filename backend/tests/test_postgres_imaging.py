@@ -40,7 +40,7 @@ async def postgres_ctx(tmp_path, monkeypatch):
     url = source.rsplit("/", 1)[0] + f"/{name}"
     monkeypatch.setattr(settings, "document_storage_dir", str(tmp_path / "store"))
     try:
-        migrated = await _alembic(url, "upgrade", "t31_imaging")
+        migrated = await _alembic(url, "upgrade", "head")
         assert migrated.returncode == 0, migrated.stdout + migrated.stderr
         engine = create_async_engine(url)
         sessions = async_sessionmaker(engine, expire_on_commit=False)

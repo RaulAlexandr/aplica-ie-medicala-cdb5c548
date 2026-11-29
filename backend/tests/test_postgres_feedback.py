@@ -17,6 +17,7 @@ from app.comms.models import CommConsent, CommOutbox
 from app.database import Appointment, Clinic, Patient, Room, User, get_db
 from app.feedback.models import FeedbackRequest, PatientFeedback
 from app.feedback.service import feedback_token, schedule_visit_messages
+from app.locations.models import ClinicLocation
 from app.main import app
 
 pytestmark = pytest.mark.postgres
@@ -61,9 +62,12 @@ async def seed(sessions):
         clinic = Clinic(name="Clinică fictivă", timezone="Europe/Bucharest")
         db.add(clinic)
         await db.flush()
+        location = ClinicLocation(clinic_id=clinic.id, name="Principal")
+        db.add(location)
+        await db.flush()
         manager = User(clinic_id=clinic.id, email=f"{uuid4().hex}@example.com", password_hash="x", full_name="Manager fictiv", role="clinic_manager")
         patient = Patient(clinic_id=clinic.id, first_name="Ana", last_name="Fictiv", phone="+40700000001", email=f"{uuid4().hex}@example.com")
-        room = Room(clinic_id=clinic.id, name="Cabinet fictiv")
+        room = Room(clinic_id=clinic.id, location_id=location.id, name="Cabinet fictiv")
         db.add_all((manager, patient, room))
         await db.flush()
         appointment = Appointment(clinic_id=clinic.id, patient_id=patient.id, doctor_id=manager.id, room_id=room.id, starts_at=datetime.now(UTC) - timedelta(days=1), ends_at=datetime.now(UTC) - timedelta(days=1) + timedelta(minutes=30), duration_minutes=30, status="completed", appointment_type="Control")

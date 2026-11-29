@@ -42,7 +42,7 @@ async def postgres_ctx():
     await admin.close()
     url = source.rsplit("/", 1)[0] + f"/{name}"
     try:
-        migrated = await _alembic(url, "t23_sterilization")
+        migrated = await _alembic(url, "head")
         assert migrated.returncode == 0, migrated.stdout + migrated.stderr
         engine = create_async_engine(url)
         sessions = async_sessionmaker(engine, expire_on_commit=False)

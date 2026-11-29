@@ -112,10 +112,10 @@ def _hold_inside_critical_section(monkeypatch) -> tuple[asyncio.Event, asyncio.E
     entered, release = asyncio.Event(), asyncio.Event()
     original = auth_router.issue_refresh_token
 
-    async def held(db, user):
+    async def held(db, user, session_id=None):
         entered.set()
         await asyncio.wait_for(release.wait(), TIMEOUT)
-        return await original(db, user)
+        return await original(db, user, session_id)
 
     monkeypatch.setattr(auth_router, "issue_refresh_token", held)
     return entered, release
