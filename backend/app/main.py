@@ -22,6 +22,7 @@ from app.clinical_notes.router import router as clinical_notes_router
 from app.collab.router import router as collab_router
 from app.comms.router import router as comms_router
 from app.config import settings
+from app.conversational_rules.router import router as conversational_rules_router
 from app.database import (
     AccessLog,
     Appointment,
@@ -220,6 +221,7 @@ app.include_router(clinic_router, prefix="/api")
 app.include_router(patients_router, prefix="/api")
 app.include_router(appointments_router, prefix="/api")
 app.include_router(automations_router, prefix="/api")
+app.include_router(conversational_rules_router, prefix="/api")
 app.include_router(appointment_procedures_router, prefix="/api")
 app.include_router(procedures_router, prefix="/api")
 app.include_router(performed_procedures_router, prefix="/api")

@@ -1,0 +1,212 @@
+"""T29 conversational proposal, forecast, approval and isolation contracts."""
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.auth.service import create_access_token
+from app.automations.models import AutomationExecution, AutomationRule
+from app.collab.models import CollabTask
+from app.conversational_rules.models import ConversationalRuleProposal
+from app.database import Base, User, get_db
+from app.main import app
+from app.materials.models import MaterialRecipeVersion
+from tests.test_materials import add_appointment, add_procedure, add_stock, register, save_recipe
+
+
+@pytest.fixture
+async def env():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override():
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            yield client, sessions
+    finally:
+        app.dependency_overrides.clear()
+        await engine.dispose()
+
+
+async def add_role(sessions, clinic_id, role):
+    user = User(id=uuid4(), clinic_id=clinic_id, email=f"{role}-{uuid4().hex}@example.com",
+                password_hash="unused", full_name=f"Utilizator {role}", role=role, is_active=True)
+    async with sessions() as db:
+        db.add(user)
+        await db.commit()
+    return {"Authorization": f"Bearer {create_access_token(user)}"}
+
+
+async def propose(client, auth, request_id=None, description="Verifică materialele pentru șapte zile"):
+    return await client.post("/api/conversational-rules/proposals", headers=auth, json={
+        "description": description, "client_request_id": request_id or str(uuid4()),
+    })
+
+
+@pytest.mark.asyncio
+async def test_conversation_is_a_draft_and_retry_is_idempotent_and_clinic_scoped(env):
+    client, sessions = env
+    manager = await register(client, email=f"manager-{uuid4().hex}@example.com")
+    doctor = await add_role(sessions, manager["me"]["clinic_id"], "doctor")
+    administrator = await add_role(sessions, manager["me"]["clinic_id"], "administrator")
+    foreign = await register(client, email=f"foreign-{uuid4().hex}@example.com")
+    request_id = str(uuid4())
+
+    first = await propose(client, manager["auth"], request_id)
+    retry = await propose(client, manager["auth"], request_id)
+    assert first.status_code == 201, first.text
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["id"] == first.json()["id"]
+    assert first.json()["status"] == "draft"
+    assert first.json()["intent"]["kind"] == "materials_horizon_review"
+    assert first.json()["intent"]["materials_horizon_days"] == 7
+    definition = first.json()["definition"]
+    assert definition["trigger"] == "materials_horizon_review"
+    assert definition["trigger_config"] == {"horizon_days": 7}
+    assert definition["mode"] == "approval"
+    admin_proposal = await propose(client, administrator, description="Verifică materialele pentru șapte zile")
+    assert admin_proposal.status_code == 201, admin_proposal.text
+    collision = await propose(client, manager["auth"], request_id, description="Altă intenție")
+    assert collision.status_code == 409
+    assert (await client.post(f"/api/conversational-rules/proposals/{first.json()['id']}/simulate", headers=doctor, json={})).status_code == 403
+    assert (await client.post(f"/api/conversational-rules/proposals/{first.json()['id']}/approve", headers=doctor, json={})).status_code == 403
+    assert (await client.get(f"/api/conversational-rules/proposals/{first.json()['id']}", headers=foreign["auth"])).status_code == 404
+    unsupported = await propose(client, manager["auth"], description="Creează orice regulă care pare utilă")
+    assert unsupported.status_code == 200 and unsupported.json()["status"] == "clarification"
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationRule)) == 0
+        assert await db.scalar(select(func.count()).select_from(ConversationalRuleProposal)) == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_result_is_revalidated_before_any_persistence(env, monkeypatch):
+    client, sessions = env
+    manager = await register(client, email=f"manager-{uuid4().hex}@example.com")
+    import app.conversational_rules.router as conversational_router
+    from app.ai_common.contracts import RuleIntent, RuleIntentResult
+
+    class MalformedProvider:
+        def propose_rule_intent(self, _request):
+            intent = RuleIntent.model_construct(kind="free_action", trigger="materials_horizon_review",
+                                                materials_horizon_days=365, requires_manager_confirmation=False)
+            return RuleIntentResult.model_construct(mode="simulated", intent=intent, unsupported_reason=None)
+
+    monkeypatch.setattr(conversational_router, "get_ai_provider", lambda: MalformedProvider())
+    response = await propose(client, manager["auth"])
+    assert response.status_code == 502
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationRule)) == 0
+        assert await db.scalar(select(func.count()).select_from(ConversationalRuleProposal)) == 0
+
+
+@pytest.mark.asyncio
+async def test_preview_uses_t18_for_exact_seven_local_days_without_writes(env, monkeypatch):
+    client, sessions = env
+    manager = await register(client, email=f"manager-{uuid4().hex}@example.com")
+    now = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+    import app.automations.service as automation_service
+    import app.materials.router as materials_router
+
+    monkeypatch.setattr(automation_service, "utcnow", lambda: now)
+    monkeypatch.setattr(materials_router, "utcnow", lambda: now)
+    procedure_id = await add_procedure(client, manager["auth"], "Procedură pentru prognoză fictivă")
+    stock = await add_stock(client, manager["auth"], quantity="1")
+    recipe = await save_recipe(client, manager["auth"], procedure_id, 0, [
+        {"item_id": stock["item_id"], "estimated_quantity": "4"},
+    ])
+    assert recipe.status_code == 201, recipe.text
+    day_seven = await add_appointment(client, manager, starts_at="2026-12-07T09:00:00+02:00")
+    day_eight = await add_appointment(client, manager, starts_at="2026-12-08T09:00:00+02:00")
+    from tests.test_materials import add_plan_item
+    await add_plan_item(sessions, manager, procedure_id, day_seven)
+    await add_plan_item(sessions, manager, procedure_id, day_eight)
+    proposal = await propose(client, manager["auth"])
+    assert proposal.status_code == 201, proposal.text
+
+    preview = await client.post(f"/api/conversational-rules/proposals/{proposal.json()['id']}/simulate",
+                                headers=manager["auth"], json={})
+    assert preview.status_code == 200, preview.text
+    result = preview.json()
+    assert result["mode"] == "simulated"
+    assert result["horizon_days"] == 7
+    assert result["from_date"] == "2026-12-01" and result["to_date"] == "2026-12-07"
+    assert result["matches"] == 1
+    assert result["items"][0]["item_id"] == stock["item_id"]
+    assert result["items"][0]["needed"] == "4.000"
+    assert result["items"][0]["shortage"] == "3.000"
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationExecution)) == 0
+        assert await db.scalar(select(func.count()).select_from(CollabTask)) == 0
+        assert await db.scalar(select(func.count()).select_from(AutomationRule)) == 0
+
+    receipt = await client.post("/api/inventory/movements/receipt", headers=manager["auth"], json={
+        "item_id": stock["item_id"], "lot_id": stock["lot_id"], "location_id": stock["location_id"],
+        "quantity": "20", "client_request_id": str(uuid4()),
+    })
+    assert receipt.status_code == 201, receipt.text
+    no_deficit = await client.post(f"/api/conversational-rules/proposals/{proposal.json()['id']}/simulate",
+                                   headers=manager["auth"], json={})
+    assert no_deficit.status_code == 200 and no_deficit.json()["matches"] == 0
+
+
+@pytest.mark.asyncio
+async def test_approval_creates_one_inactive_t25_rule_and_evaluation_does_not_duplicate(env, monkeypatch):
+    client, sessions = env
+    manager = await register(client, email=f"manager-{uuid4().hex}@example.com")
+    now = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+    import app.automations.service as automation_service
+    import app.materials.router as materials_router
+
+    monkeypatch.setattr(automation_service, "utcnow", lambda: now)
+    monkeypatch.setattr(materials_router, "utcnow", lambda: now)
+    procedure_id = await add_procedure(client, manager["auth"], "Procedură pentru aprobare fictivă")
+    stock = await add_stock(client, manager["auth"], quantity="1")
+    recipe = await save_recipe(client, manager["auth"], procedure_id, 0, [
+        {"item_id": stock["item_id"], "estimated_quantity": "3"},
+    ])
+    assert recipe.status_code == 201, recipe.text
+    appointment_id = await add_appointment(client, manager, starts_at="2026-12-03T09:00:00+02:00")
+    from tests.test_materials import add_plan_item
+    await add_plan_item(sessions, manager, procedure_id, appointment_id)
+    proposal = await propose(client, manager["auth"])
+    assert proposal.status_code == 201, proposal.text
+    proposal_id = proposal.json()["id"]
+    edited = await client.put(f"/api/conversational-rules/proposals/{proposal_id}", headers=manager["auth"], json={
+        **proposal.json()["definition"], "mode": "automatic",
+    })
+    assert edited.status_code == 200, edited.text
+    approval = await client.post(f"/api/conversational-rules/proposals/{proposal_id}/approve",
+                                 headers=manager["auth"], json={})
+    retry = await client.post(f"/api/conversational-rules/proposals/{proposal_id}/approve",
+                              headers=manager["auth"], json={})
+    assert approval.status_code == retry.status_code == 200
+    assert approval.json()["id"] == retry.json()["id"]
+    assert approval.json()["active"] is False
+    assert approval.json()["trigger"] == "materials_horizon_review"
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationRule)) == 1
+        assert await db.scalar(select(func.count()).select_from(MaterialRecipeVersion)) == 1
+
+    activated = await client.post(f"/api/automations/{approval.json()['id']}/activate",
+                                  headers=manager["auth"], json={"start_at": now.isoformat()})
+    assert activated.status_code == 200, activated.text
+    first = await client.post("/api/automations/evaluate", headers=manager["auth"])
+    second = await client.post("/api/automations/evaluate", headers=manager["auth"])
+    assert first.status_code == second.status_code == 200
+    assert first.json()["created"] == 1 and second.json()["created"] == 0
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationExecution)) == 1
+        assert await db.scalar(select(func.count()).select_from(CollabTask)) == 1
+    stopped = await client.post(f"/api/automations/{approval.json()['id']}/stop", headers=manager["auth"])
+    assert stopped.status_code == 200
+    assert (await client.post("/api/automations/evaluate", headers=manager["auth"])).json()["created"] == 0

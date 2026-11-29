@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.service import require_roles
 from app.automations.models import AutomationExecution, AutomationRule, AutomationRuleVersion
 from app.automations.service import (
+    MATERIALS_HORIZON_REVIEW,
     _perform,
     evaluate,
     resolve_assignee,
     simulate,
+    simulate_material_horizon,
     validate_definition,
 )
 from app.database import User, get_db, utcnow
@@ -27,12 +29,14 @@ class RuleInput(BaseModel):
     trigger: str = Field(min_length=1, max_length=40)
     conditions: list[dict] = Field(default_factory=list, max_length=12)
     action: dict
+    trigger_config: dict = Field(default_factory=dict)
     mode: str
 
     @model_validator(mode="after")
     def validate_rule(self):
         try:
-            validate_definition(name=self.name, trigger=self.trigger, conditions=self.conditions, action=self.action, mode=self.mode)
+            validate_definition(name=self.name, trigger=self.trigger, conditions=self.conditions, action=self.action,
+                                trigger_config=self.trigger_config, mode=self.mode)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
         return self
@@ -74,7 +78,8 @@ class DecisionInput(BaseModel):
 
 def _version_out(rule: AutomationRule, version: AutomationRuleVersion) -> dict:
     return {"id": str(rule.id), "version_id": str(version.id), "version": version.version, "name": version.name,
-            "trigger": version.trigger, "conditions": version.conditions, "action": version.action, "mode": version.mode,
+            "trigger": version.trigger, "trigger_config": version.trigger_config or {},
+            "conditions": version.conditions, "action": version.action, "mode": version.mode,
             "active": version.is_active, "start_at": version.start_at.isoformat() if version.start_at else None,
             "cursor_at": version.cursor_at.isoformat() if version.cursor_at else None, "created_at": version.created_at.isoformat()}
 
@@ -121,7 +126,8 @@ async def create_rule(payload: RuleInput, user: User = Depends(require_roles(*MA
     now, rule_id, version_id = utcnow(), uuid4(), uuid4()
     rule = AutomationRule(id=rule_id, clinic_id=user.clinic_id, current_version=1, created_by_id=user.id, created_at=now)
     version = AutomationRuleVersion(id=version_id, clinic_id=user.clinic_id, rule_id=rule_id, version=1, name=payload.name.strip(), trigger=payload.trigger,
-        conditions=payload.conditions, action=payload.action, mode=payload.mode, is_active=False, created_by_id=user.id, created_at=now)
+        conditions=payload.conditions, action=payload.action, trigger_config=payload.trigger_config,
+        mode=payload.mode, is_active=False, created_by_id=user.id, created_at=now)
     db.add_all([rule, version])
     await db.commit()
     return _version_out(rule, version)
@@ -140,7 +146,8 @@ async def revise_rule(rule_id: UUID, payload: RuleInput, user: User = Depends(re
     now, was_active = utcnow(), current.is_active
     current.is_active = False
     version = AutomationRuleVersion(id=uuid4(), clinic_id=user.clinic_id, rule_id=rule.id, version=current.version + 1,
-        name=payload.name.strip(), trigger=payload.trigger, conditions=payload.conditions, action=payload.action, mode=payload.mode,
+        name=payload.name.strip(), trigger=payload.trigger, conditions=payload.conditions, action=payload.action,
+        trigger_config=payload.trigger_config, mode=payload.mode,
         is_active=was_active, cursor_at=now if was_active else None, start_at=now if was_active else None, created_by_id=user.id, created_at=now)
     rule.current_version = version.version
     db.add(version)
@@ -182,12 +189,16 @@ async def evaluate_rules(user: User = Depends(require_roles(*MANAGERS)), db: Asy
 
 @router.post("/simulate")
 async def simulate_unsaved(payload: UnsavedSimulationInput, user: User = Depends(require_roles(*MANAGERS)), db: AsyncSession = Depends(get_db)) -> dict:
+    if payload.trigger == MATERIALS_HORIZON_REVIEW:
+        return await simulate_material_horizon(db, user.clinic_id, user.id, payload.trigger_config, payload.action)
     return await simulate(db, user.clinic_id, payload.trigger, payload.conditions, payload.action, payload.days)
 
 
 @router.post("/{rule_id}/simulate")
 async def simulate_saved(rule_id: UUID, payload: SimulationInput, user: User = Depends(require_roles(*MANAGERS)), db: AsyncSession = Depends(get_db)) -> dict:
     _, version = await _owned_rule(db, user.clinic_id, rule_id)
+    if version.trigger == MATERIALS_HORIZON_REVIEW:
+        return await simulate_material_horizon(db, user.clinic_id, user.id, version.trigger_config or {}, version.action)
     return await simulate(db, user.clinic_id, version.trigger, version.conditions, version.action, payload.days)
 
 
