@@ -64,4 +64,29 @@ describe('ManagerAssistant', () => {
     expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('cabinet');
     await act(async () => renderer.unmount());
   });
+
+  it('preserves a T24 undefined result and its reason instead of showing zero', async () => {
+    vi.spyOn(client, 'listDoctors').mockResolvedValue([]);
+    vi.spyOn(client, 'listRooms').mockResolvedValue([{ id: 'room-1', name: 'Cabinet 1' }] as never);
+    vi.spyOn(client, 'listLocations').mockResolvedValue([]);
+    vi.spyOn(assistantApi, 'askManagerAssistant').mockResolvedValue({ mode: 'simulated', clarification: null, report: {
+      indicator: 'room_occupancy', value: { status: 'undefined', reason: 'Programul nu este configurat.' },
+      unit: 'minute și %', definition: 'Definiție T24.',
+      period: { from: '2026-10-25', to: '2026-10-25', timezone: 'Europe/Bucharest' },
+      filters: { doctor_id: null, room_id: 'room-1' }, undefined_reason: 'Programul nu este configurat.',
+      records_url: '/api/reports/room_occupancy/records',
+    } });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => { renderer = TestRenderer.create(<ManagerAssistant />); await flush(); });
+    const selects = renderer.root.findAllByType('select');
+    act(() => {
+      selects[0].props.onChange({ target: { value: 'room_occupancy' } });
+      selects[2].props.onChange({ target: { value: 'room-1' } });
+    });
+    await act(async () => { await renderer.root.findByType('form').props.onSubmit({ preventDefault: vi.fn() }); });
+    expect(text(renderer.root)).toContain('Nedefinit');
+    expect(text(renderer.root)).toContain('Programul nu este configurat.');
+    expect(text(renderer.root)).not.toMatch(/0 minute/);
+    await act(async () => renderer.unmount());
+  });
 });
