@@ -35,7 +35,9 @@ try {
   await page.getByLabel('Text, demonstration transcript, or manually supplied excerpt').fill(content);
   const prepareResponse = page.waitForResponse(response => response.url().includes('/api/ai-entry/patients/') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Prepare simulated proposal' }).click();
-  check('proposal API returns 201', (await prepareResponse).status() === 201);
+  const createdResponse = await prepareResponse;
+  check('proposal API returns 201', createdResponse.status() === 201);
+  const createdProposal = await createdResponse.json();
   await page.getByTestId('ai-entry-proposal').waitFor();
   await page.getByLabel('Review and edit proposal').fill(`${content} — revizuit de clinician`);
   const confirmResponse = page.waitForResponse(response => response.url().includes('/api/ai-entry/proposals/') && response.url().endsWith('/confirm'));
@@ -49,6 +51,7 @@ try {
   results.artifacts.push(path.join(evidence, 't27-confirmed-desktop.png'));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Clinical entry proposal', exact: true }).waitFor();
+  await page.getByLabel('Saved proposals').selectOption(createdProposal.id);
   await page.getByText('T05 draft created', { exact: false }).waitFor();
   await page.getByText(finalText, { exact: true }).first().waitFor();
   check('proposal provenance and T05 note survive reload', responses.some(row => row.path.endsWith('/proposals') && row.status === 200));
