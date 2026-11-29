@@ -63,8 +63,29 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -e '.[test]'
-      - name: Install PostgreSQL client tools
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common ca-certificates
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Verify PostgreSQL client and server versions
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: dentacare
+          PGPASSWORD: dentacare
+          PGDATABASE: dentacare
+        run: |
+          pg_dump --version
+          pg_restore --version
+          server_version="$(psql -Atc 'SHOW server_version;')"
+          echo "PostgreSQL server version: $server_version"
+          test "$(pg_dump --version | sed -E 's/.* ([0-9]+)\..*/\1/')" = 16
+          test "$(pg_restore --version | sed -E 's/.* ([0-9]+)\..*/\1/')" = 16
+          test "${server_version%%.*}" = 16
       - name: Upgrade an empty database
         env:
           DATABASE_URL: postgresql+asyncpg://dentacare:dentacare@localhost:5432/dentacare
