@@ -58,6 +58,30 @@ describe('ConversationalRules', () => {
   });
 });
 
+it('shows a failed activation and allows retrying while the rule stays off', async () => {
+  vi.mocked(conversationalApi.proposeConversationalRule).mockResolvedValue(proposal);
+  vi.mocked(conversationalApi.previewConversationalProposal).mockResolvedValue({ ...preview, matches: 0, items: [] });
+  vi.mocked(conversationalApi.approveConversationalProposal).mockResolvedValue(rule);
+  vi.mocked(automationApi.activateAutomation)
+    .mockRejectedValueOnce(new Error('Responsabilul nu mai este activ.'))
+    .mockResolvedValueOnce({ ...rule, active: true });
+  const tree = TestRenderer.create(<ConversationalRules />);
+  const click = async (label: string) => {
+    await act(async () => { button(tree, label).props.onClick(); });
+  };
+  await click('Propune configurația');
+  await click('Previzualizează necesarul pe 7 zile');
+  expect(allText(tree.root)).toContain('Nu există deficit de material');
+  await click('Aprobă și creează regula T25');
+  await click('Activează regula');
+  expect(allText(tree.root.findByProps({ role: 'alert' }))).toContain('Responsabilul nu mai este activ.');
+  expect(allText(tree.root)).toContain('este oprită');
+  await click('Activează regula');
+  expect(allText(tree.root)).toContain('este activă');
+  expect(tree.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+  tree.unmount();
+});
+
 it('requires a new preview after an edit and shows the loading state through save', async () => {
   vi.mocked(conversationalApi.proposeConversationalRule).mockResolvedValue(proposal);
   vi.mocked(conversationalApi.previewConversationalProposal).mockResolvedValue(preview);

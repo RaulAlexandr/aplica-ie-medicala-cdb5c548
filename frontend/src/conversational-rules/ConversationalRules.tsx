@@ -92,11 +92,10 @@ export function ConversationalRules({ staff = [], onChanged }: { staff?: Staff[]
       <label>Mod de execuție<select value={definition.mode} onChange={event => edit({ ...definition, mode: event.target.value as AutomationDefinition['mode'] })}><option value="approval">Cere aprobarea managerului la fiecare sarcină</option><option value="automatic">Creează sarcina automat</option></select></label>
       {definition.mode === 'automatic' && <p className="muted">După activare, fiecare deficit creează automat o sarcină internă. Regula rămâne oprită până o activezi.</p>}
       {dirty && <button disabled={busy === 'save'} onClick={() => void save()}>{busy === 'save' ? 'Se salvează…' : 'Salvează configurația'}</button>}
-      {error !== null && <ErrorMessage error={error} />}
       <div className="conversation-actions"><button className="secondary" disabled={busy === 'preview' || dirty} onClick={() => void simulate()}>{busy === 'preview' ? 'Se calculează…' : 'Previzualizează necesarul pe 7 zile'}</button><button disabled={!preview || dirty || busy === 'approve'} onClick={() => void approve()}>{busy === 'approve' ? 'Se aprobă…' : 'Aprobă și creează regula T25'}</button><button className="secondary" onClick={reset}>Renunță</button></div>
       {preview && <section className="conversation-preview" aria-live="polite"><h3>Previzualizare fără efecte · {preview.from_date} – {preview.to_date}</h3><p>Mod simulat · orizont {preview.horizon_days} zile · {preview.matches} materiale cu lipsă.</p>{preview.items.map(item => <p key={item.item_id}><strong>{item['stock.item']}</strong>: necesar {item.needed}, lipsă {item.shortage}; {item.appointment_count} programări afectate. Sarcină: „{item.title}”.</p>)}{preview.matches === 0 && <p>Nu există deficit de material în intervalul de 7 zile.</p>}</section>}
     </>}
     {rule && <div className="conversation-rule-status" role="status"><p>Regula T25 „{rule.name}” a fost creată și este {rule.active ? 'activă' : 'oprită'}.</p><p>Orizont verificat: {rule.trigger_config?.horizon_days ?? 7} zile locale · mod: {rule.mode === 'approval' ? 'cu aprobare' : 'automat'}.</p><button disabled={busy === 'active'} onClick={() => void startOrStop()}>{rule.active ? 'Oprește regula' : 'Activează regula'}</button><button className="secondary" onClick={reset}>Configurează altă regulă</button></div>}
-    {error !== null && !proposal && !rule && <ErrorMessage error={error} />}
+    {error !== null && <ErrorMessage error={error} />}
   </section>;
 }
