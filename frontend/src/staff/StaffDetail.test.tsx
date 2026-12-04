@@ -145,7 +145,9 @@ describe('F15 access in staff detail', () => {
       change({ target: { checked: false } });
       change({ target: { checked: false } });
     });
-    expect(put).toHaveBeenCalledExactlyOnceWith('/staff/members/staff-1/access', { domains: { patients: false } });
+    await flush();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledWith('/staff/members/staff-1/access', { domains: { patients: false } });
     expect(textOf(r.root)).toContain('Se salvează…');
     expect(toggle(r, 'Pacienți').props.disabled).toBe(true);
     expect(toggle(r, 'Pacienți').props.checked).toBe(true);
