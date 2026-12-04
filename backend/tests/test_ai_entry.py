@@ -365,3 +365,31 @@ async def test_malformed_provider_output_is_rejected(ai_client, monkeypatch, res
     assert (await propose(client, headers, patient_id)).status_code == 503
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(AIEntryProposal)) == 0
+
+
+@pytest.mark.asyncio
+async def test_lost_confirmation_race_returns_the_existing_draft(ai_client, monkeypatch):
+    from app.ai_entry import router as module
+
+    client, sessions = ai_client
+    headers, me, patient_id = await setup(client, "race@example.com")
+    proposal_id = (await propose(client, headers, patient_id)).json()["id"]
+    original = module._validate_refs
+
+    async def competitor_wins(*args, **kwargs):
+        outcome = await original(*args, **kwargs)
+        async with sessions() as db:
+            row = await db.scalar(select(AIEntryProposal))
+            row.status = "confirmed"
+            db.add(ClinicalNote(
+                clinic_id=row.clinic_id, patient_id=row.patient_id, author_id=row.author_id,
+                note_type="note", content="castigator", status="draft", source_ai_entry_id=row.id,
+            ))
+            await db.commit()
+        return outcome
+
+    monkeypatch.setattr(module, "_validate_refs", competitor_wins)
+    response = await client.post(f"/api/ai-entry/proposals/{proposal_id}/confirm", headers=headers, json=CONFIRM)
+    assert response.status_code == 200, response.text
+    assert response.json()["note"]["content"] == "castigator"
+    assert await note_count(sessions) == 1

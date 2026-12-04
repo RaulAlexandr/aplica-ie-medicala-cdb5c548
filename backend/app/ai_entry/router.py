@@ -216,20 +216,22 @@ async def confirm_proposal(
         tooth_fdi=note_payload.tooth_fdi, tooth_surface=note_payload.tooth_surface,
         is_alert=note_payload.is_alert, status="draft", source_ai_entry_id=proposal.id,
     )
-    db.add(note)
-    await db.flush()
+    # rollback expires `user`, so keep the ids needed to recover a lost race.
+    clinic_id, author_id = user.clinic_id, user.id
     proposal.status = "confirmed"
     proposal.note_type = note_payload.note_type
     proposal.proposed_content = note_payload.content
-    db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="clinical_note",
-                      entity_id=note.id, action="created"))
     try:
+        db.add(note)
+        await db.flush()
+        db.add(AuditEvent(clinic_id=clinic_id, actor_id=author_id, entity_type="clinical_note",
+                          entity_id=note.id, action="created"))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         existing = await db.scalar(select(AIEntryProposal).where(
-            AIEntryProposal.id == proposal_id, AIEntryProposal.clinic_id == user.clinic_id,
-            AIEntryProposal.author_id == user.id,
+            AIEntryProposal.id == proposal_id, AIEntryProposal.clinic_id == clinic_id,
+            AIEntryProposal.author_id == author_id,
         ))
         if existing and existing.status == "confirmed":
             return await _serialize(db, existing)
