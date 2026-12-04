@@ -38,6 +38,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { acceptInvitation, activateProcedure, apiErrorMessage, Clinic, countPatients, countProcedures, createAppointment, createInvitation, createPatient, createRoom, deactivateProcedure, deactivateStaff, Doctor, exportPatientData, getClinic, getLocationPreferences, getPatient, getProcedure, Invitation, listAppointments, listDoctors, listInvitations, listLocations, listPatients, listProcedures, listRooms, listRoomsAtLocation, listStaff, login, logout, me, Patient, ProcedureCatalog, register, reissueInvitation, revokeInvitation, Room, saveLocation, saveLocationPreferences, Staff, updateClinic, updateLocation, updatePatient, updateRoom, User } from './api/client';
 import { clinicHour, greetingForHour } from './timezone';
 import { roleLabel } from './uiLabels';
+import { allowsDomain, type Access } from './access';
 
 const managementRoles = ['clinic_manager', 'administrator'];
 const staffRoles = ['clinic_manager', 'doctor', 'assistant', 'reception', 'administrator'];
@@ -70,28 +71,28 @@ export function Layout({ user, children, onLogout }: { user: User; children: Rea
       <button className="nav-toggle" aria-expanded={mobileNavOpen} aria-controls="primary-navigation" onClick={() => setMobileNavOpen(open => !open)}>Meniu</button>
       <nav id="primary-navigation" className={mobileNavOpen ? 'is-open' : ''}>
         <Link to="/">Prezentare generală</Link>
-        {staffRoles.includes(user.role) && <Link to="/patients">Pacienți</Link>}
-        {staffRoles.includes(user.role) && <Link to="/appointments">Programări</Link>}
+        {allowsDomain(user, 'patients') && staffRoles.includes(user.role) && <Link to="/patients">Pacienți</Link>}
+        {allowsDomain(user, 'appointments') && staffRoles.includes(user.role) && <Link to="/appointments">Programări</Link>}
         {staffRoles.includes(user.role) && <Link to="/security/sessions">Sesiunile mele</Link>}
-        {staffRoles.includes(user.role) && <Link to="/procedures">Catalog de proceduri</Link>}
-        {waitlistRoles.includes(user.role) && <Link to="/waitlist">Lista de așteptare</Link>}
-        {staffRoles.includes(user.role) && <Link to="/team">Echipă</Link>}
-        {staffRoles.includes(user.role) && <Link to="/equipment">Echipamente</Link>}
-        {staffRoles.includes(user.role) && <Link to="/inventory">Stocuri</Link>}
+        {allowsDomain(user, 'procedures') && staffRoles.includes(user.role) && <Link to="/procedures">Catalog de proceduri</Link>}
+        {allowsDomain(user, 'waitlist') && waitlistRoles.includes(user.role) && <Link to="/waitlist">Lista de așteptare</Link>}
+        {allowsDomain(user, 'team') && staffRoles.includes(user.role) && <Link to="/team">Echipă</Link>}
+        {allowsDomain(user, 'equipment') && staffRoles.includes(user.role) && <Link to="/equipment">Echipamente</Link>}
+        {allowsDomain(user, 'inventory') && staffRoles.includes(user.role) && <Link to="/inventory">Stocuri</Link>}
         {staffRoles.includes(user.role) && <CollabNavLink />}
-        {staffRoles.includes(user.role) && <Link to="/materials">Materiale</Link>}
-        {staffRoles.includes(user.role) && <Link to="/cabinet-ready">Cabinet Ready</Link>}
-        {canSeeSterilization(user.role) && <Link to="/sterilization">Sterilizare</Link>}
-        {cashRoles.includes(user.role) && <Link to="/finance/daily">Încasări zi</Link>}
-        {portalRequestRoles.includes(user.role) && <Link to="/portal-requests">Cereri portal</Link>}
-        {managementRoles.includes(user.role) && <Link to="/reports">Rapoarte</Link>}
-        {managementRoles.includes(user.role) && <Link to="/estimates">Estimări</Link>}
-        {managementRoles.includes(user.role) && <Link to="/manager-assistant">Asistent manager</Link>}
-        {managementRoles.includes(user.role) && <Link to="/comms">Comunicare</Link>}
-        {managementRoles.includes(user.role) && <Link to="/security/access-log">Jurnal de acces</Link>}
-        {managementRoles.includes(user.role) && <Link to="/automations">Automatizări</Link>}
-        {managementRoles.includes(user.role) && <Link to="/import-export">Import și export</Link>}
-        {['clinic_manager', 'doctor', 'administrator'].includes(user.role) && <Link to="/feedback">Feedback</Link>}
+        {allowsDomain(user, 'materials') && staffRoles.includes(user.role) && <Link to="/materials">Materiale</Link>}
+        {allowsDomain(user, 'cabinet_ready') && staffRoles.includes(user.role) && <Link to="/cabinet-ready">Cabinet Ready</Link>}
+        {allowsDomain(user, 'sterilization') && canSeeSterilization(user.role) && <Link to="/sterilization">Sterilizare</Link>}
+        {allowsDomain(user, 'finance') && cashRoles.includes(user.role) && <Link to="/finance/daily">Încasări zi</Link>}
+        {allowsDomain(user, 'portal_requests') && portalRequestRoles.includes(user.role) && <Link to="/portal-requests">Cereri portal</Link>}
+        {allowsDomain(user, 'reports') && managementRoles.includes(user.role) && <Link to="/reports">Rapoarte</Link>}
+        {allowsDomain(user, 'estimates') && managementRoles.includes(user.role) && <Link to="/estimates">Estimări</Link>}
+        {allowsDomain(user, 'manager_assistant') && managementRoles.includes(user.role) && <Link to="/manager-assistant">Asistent manager</Link>}
+        {allowsDomain(user, 'comms') && managementRoles.includes(user.role) && <Link to="/comms">Comunicare</Link>}
+        {allowsDomain(user, 'access_log') && managementRoles.includes(user.role) && <Link to="/security/access-log">Jurnal de acces</Link>}
+        {allowsDomain(user, 'automations') && managementRoles.includes(user.role) && <Link to="/automations">Automatizări</Link>}
+        {allowsDomain(user, 'import_export') && managementRoles.includes(user.role) && <Link to="/import-export">Import și export</Link>}
+        {allowsDomain(user, 'feedback') && ['clinic_manager', 'doctor', 'administrator'].includes(user.role) && <Link to="/feedback">Feedback</Link>}
         {managementRoles.includes(user.role) && <><Link to="/setup">Configurare clinică</Link><Link to="/staff">Personal</Link></>}
       </nav>
       <button className="link logout" onClick={() => void onLogout()}>Deconectare</button>
@@ -100,10 +101,30 @@ export function Layout({ user, children, onLogout }: { user: User; children: Rea
   </div>;
 }
 
-export function PatientForm({ initial, onSaved }: { initial?: Patient; onSaved: (patient: Patient) => void }) {
+export function PatientForm({ initial, onSaved, access }: { initial?: Patient; onSaved: (patient: Patient) => void; access?: Access }) {
+  const canEditAlerts = access?.medical.medical_alerts !== false;
+  const canEditMedical = access?.medical.patient_medical !== false;
   const [form, setForm] = useState<Partial<Patient>>({ first_name: initial?.first_name ?? '', last_name: initial?.last_name ?? '', phone: initial?.phone ?? '', email: initial?.email ?? '', allergies: initial?.allergies ?? '', medications: initial?.medications ?? '', medical_alerts: initial?.medical_alerts ?? '', notes: initial?.notes ?? '' });
   const submitLocked = useRef(false);
-  const mutation = useMutation({ mutationFn: async () => { const payload = { ...form }; if (!payload.email?.trim()) { if (initial) payload.email = null; else delete payload.email; } return initial ? updatePatient(initial.id, payload) : createPatient(payload as Pick<Patient, 'first_name' | 'last_name'>); }, onSuccess: onSaved });
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const payload = { ...form };
+      if (!canEditAlerts) {
+        delete payload.allergies;
+        delete payload.medical_alerts;
+      }
+      if (!canEditMedical) {
+        delete payload.medications;
+        delete payload.notes;
+      }
+      if (!payload.email?.trim()) {
+        if (initial) payload.email = null;
+        else delete payload.email;
+      }
+      return initial ? updatePatient(initial.id, payload) : createPatient(payload as Pick<Patient, 'first_name' | 'last_name'>);
+    },
+    onSuccess: onSaved,
+  });
   const submit = () => {
     if (submitLocked.current) return;
     submitLocked.current = true;
@@ -118,10 +139,10 @@ export function PatientForm({ initial, onSaved }: { initial?: Patient; onSaved: 
       <label>Telefon<input value={form.phone ?? ''} onChange={e => set('phone', e.target.value)} /></label>
       <label>Email<input type="email" value={form.email ?? ''} onChange={e => set('email', e.target.value)} /></label>
     </div>
-    <label>Alergii<textarea value={form.allergies ?? ''} onChange={e => set('allergies', e.target.value)} /></label>
-    <label>Medicamente<textarea value={form.medications ?? ''} onChange={e => set('medications', e.target.value)} /></label>
-    <label>Alerte medicale<textarea value={form.medical_alerts ?? ''} onChange={e => set('medical_alerts', e.target.value)} /></label>
-    <label>Note<textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
+    {canEditAlerts && <label>Alergii<textarea value={form.allergies ?? ''} onChange={e => set('allergies', e.target.value)} /></label>}
+    {canEditMedical && <label>Medicamente<textarea value={form.medications ?? ''} onChange={e => set('medications', e.target.value)} /></label>}
+    {canEditAlerts && <label>Alerte medicale<textarea value={form.medical_alerts ?? ''} onChange={e => set('medical_alerts', e.target.value)} /></label>}
+    {canEditMedical && <label>Note<textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>}
     {mutation.isError && <ErrorState error={mutation.error} />}
     <button disabled={mutation.isPending}>{mutation.isPending ? 'Se salvează…' : 'Salvează pacientul'}</button>
   </form>;
@@ -134,7 +155,7 @@ function Patients({ user }: { user: User }) {
   const client = useQueryClient();
   return <>
     <header><div><p className="eyebrow">DOSARE CLINICE</p><h1>Pacienți</h1></div>{staffRoles.includes(user.role) && <button onClick={() => setShowForm(!showForm)}>{showForm ? 'Închide' : 'Pacient nou'}</button>}</header>
-    {showForm && <PatientForm onSaved={() => { setShowForm(false); client.invalidateQueries({ queryKey: ['patients'] }); }} />}
+    {showForm && <PatientForm access={user.access} onSaved={() => { setShowForm(false); client.invalidateQueries({ queryKey: ['patients'] }); }} />}
     <section className="card">
       <label>Caută pacienți<input placeholder="Nume, telefon sau email" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <QueryState loading={query.isLoading} empty={!query.isLoading && !query.isError && query.data?.length === 0} error={query.error} />
@@ -173,8 +194,15 @@ export function PatientDetail({ user, id, appointmentId }: { user: User; id: str
   if (query.isLoading) return <p className="muted">Se încarcă pacientul…</p>;
   if (query.isError && isClientError(query.error)) return <><Link to="/patients">← Pacienți</Link><p className="error" role="alert">{PATIENT_UNAVAILABLE}</p></>;
   if (query.isError || !query.data) return <ErrorState error={query.error} />;
-  if (editing) return <><Link to="/patients">← Pacienți</Link><PatientForm initial={query.data} onSaved={() => { setEditing(false); client.invalidateQueries({ queryKey: ['patient', id] }); }} /></>;
+  if (editing) return <><Link to="/patients">← Pacienți</Link><PatientForm initial={query.data} access={user.access} onSaved={() => { setEditing(false); client.invalidateQueries({ queryKey: ['patient', id] }); }} /></>;
   const p = query.data;
+  const alerts = user.access?.medical.medical_alerts === false ? [] : [p.allergies, p.medical_alerts].filter(value => value?.trim());
+  const medical = user.access?.medical.patient_medical === false ? [] : [
+    p.medications, p.chronic_diseases, p.relevant_medical_conditions, p.previous_surgeries,
+    p.pregnancy_status?.trim() && `Sarcină: ${p.pregnancy_status}`,
+    p.smoking_status?.trim() && `Fumat: ${p.smoking_status}`,
+  ].filter(value => value?.trim());
+  const redactedAlert = alerts.length === 0 && p.has_medical_alerts === true;
   return <>
     <header><div><p className="eyebrow">DETALII PACIENT</p><h1>{p.first_name} {p.last_name}</h1></div><div className="actions">{user.role === 'clinic_manager' && <button className="secondary" onClick={() => void downloadExport(p.id)}>Exportă JSON</button>}{canEditPatients(user.role) && <button onClick={() => setEditing(true)}>Editează pacientul</button>}</div></header>
     {exportError && <p className="error" role="alert">{exportError}</p>}
@@ -182,23 +210,19 @@ export function PatientDetail({ user, id, appointmentId }: { user: User; id: str
       <h2>Contact</h2>
       <p>{p.phone || 'Fără telefon'} · {p.email || 'Fără email'}</p>
       <p>{p.address || 'Nicio adresă înregistrată'}{p.emergency_contact ? ` · Contact de urgență: ${p.emergency_contact}` : ''}</p>
-      <h2>Alerte clinice</h2>
-      <p>{p.allergies || 'Nicio alergie înregistrată.'}</p>
-      <p>{p.medications || 'Niciun medicament înregistrat.'}</p>
-      <p>{p.medical_alerts || 'Nicio alertă medicală înregistrată.'}</p>
-      <p>{p.chronic_diseases || 'Nicio boală cronică înregistrată.'}</p>
-      <p>{p.relevant_medical_conditions || 'Nicio altă afecțiune medicală înregistrată.'}</p>
-      <p>{p.previous_surgeries || 'Nicio intervenție chirurgicală anterioară înregistrată.'}</p>
-      <p>{p.pregnancy_status ? `Sarcină: ${p.pregnancy_status}` : 'Statusul sarcinii nu este înregistrat.'} · {p.smoking_status ? `Fumat: ${p.smoking_status}` : 'Statusul de fumător nu este înregistrat.'}</p>
-      <h2>Note</h2>
-      <p>{p.notes || 'Nicio notă înregistrată.'}</p>
+      {(alerts.length > 0 || medical.length > 0 || redactedAlert) && <>
+        <h2>Alerte clinice</h2>
+        {redactedAlert && <p>Alertă medicală (fără detalii)</p>}
+        {[...alerts, ...medical].map((value, index) => <p key={index}>{value}</p>)}
+      </>}
+      {user.access?.medical.patient_medical !== false && p.notes?.trim() && <><h2>Note</h2><p>{p.notes}</p></>}
     </section>
-    {staffRoles.includes(user.role) && <PatientAccountPanel key={`${id}:account`} patientId={id} />}
-    {staffRoles.includes(user.role) && <PatientCommsPanel key={`${id}:comms`} patientId={id} canRecord={['clinic_manager', 'doctor', 'reception', 'administrator'].includes(user.role)} />}
+    {allowsDomain(user, 'finance') && staffRoles.includes(user.role) && <PatientAccountPanel key={`${id}:account`} patientId={id} />}
+    {allowsDomain(user, 'comms') && staffRoles.includes(user.role) && <PatientCommsPanel key={`${id}:comms`} patientId={id} canRecord={['clinic_manager', 'doctor', 'reception', 'administrator'].includes(user.role)} />}
     {staffRoles.includes(user.role) && <PatientFormsPanel key={`${id}:forms`} patientId={id} canReview={clinicalRoles.includes(user.role)} />}
-    <SterilizationPatientTrace key={`${id}:sterilization`} patientId={id} role={user.role} />
-    {staffRoles.includes(user.role) && <PatientPortalSection key={`${id}:portal`} patient={p} canClinical={clinicalRoles.includes(user.role)} />}
-    {clinicalRoles.includes(user.role) && <ClinicalPatientRecord key={id} patientId={id} appointmentId={appointmentId} user={user} />}
+    {allowsDomain(user, 'sterilization') && <SterilizationPatientTrace key={`${id}:sterilization`} patientId={id} role={user.role} />}
+    {staffRoles.includes(user.role) && <PatientPortalSection key={`${id}:portal`} patient={p} canClinical={clinicalRoles.includes(user.role)} access={user.access} />}
+    {clinicalRoles.includes(user.role) && <ClinicalPatientRecord key={id} patientId={id} patient={p} appointmentId={appointmentId} user={user} />}
   </>;
 }
 
@@ -559,16 +583,18 @@ function InvitationAccept() {
 }
 
 export function Home({ user }: { user: User }) {
-  const count = useQuery({ queryKey: ['patient-count'], queryFn: countPatients });
-  const appointments = useQuery({ queryKey: ['appointments'], queryFn: () => listAppointments() });
+  const showPatients = allowsDomain(user, 'patients');
+  const showAppointments = allowsDomain(user, 'appointments');
+  const count = useQuery({ queryKey: ['patient-count'], queryFn: countPatients, enabled: showPatients });
+  const appointments = useQuery({ queryKey: ['appointments'], queryFn: () => listAppointments(), enabled: showAppointments });
   const clinic = useQuery({ queryKey: ['clinic'], queryFn: getClinic });
   // The greeting follows the clinic wall clock; until the clinic is known, fall back to a neutral greeting.
   const greeting = clinic.data ? greetingForHour(clinicHour(clinic.data.timezone)) : 'Bine ai venit';
   return <>
     <header><div><p className="eyebrow">PREZENTAREA CLINICII</p><h1>{greeting}, {user.full_name.split(' ')[0]}</h1></div></header>
     <section className="stats">
-      <div className="card"><span>Pacienți</span><strong>{count.isLoading ? '\u2014' : count.data}</strong></div>
-      <div className="card"><span>Programări</span><strong>{appointments.isLoading ? '\u2014' : appointments.data?.length}</strong></div>
+      {showPatients && <div className="card"><span>Pacienți</span><strong>{count.isLoading ? '\u2014' : count.data}</strong></div>}
+      {showAppointments && <div className="card"><span>Programări</span><strong>{appointments.isLoading ? '\u2014' : appointments.data?.length}</strong></div>}
       <div className="card"><span>Clinică</span><strong className="small">{clinic.data?.name ?? '\u2014'}</strong></div>
     </section>
     {managementRoles.includes(user.role) && <section className="card notice">
@@ -596,34 +622,34 @@ export default function App() {
   return <Layout user={user} onLogout={signOut}>
     <Routes>
       <Route path="/" element={<Home user={user} />} />
-      <Route path="/patients" element={<Patients user={user} />} />
-      <Route path="/patients/:id" element={<PatientDetailRoute user={user} />} />
-      <Route path="/appointments" element={<Appointments user={user} />} />
-      <Route path="/waitlist" element={waitlistRoles.includes(user.role) ? <WaitlistPanel canSchedule={cashRoles.includes(user.role)} /> : <Navigate to="/" />} />
-      <Route path="/team" element={staffRoles.includes(user.role) ? <TeamPage user={user} /> : <Navigate to="/" />} />
-      <Route path="/equipment" element={staffRoles.includes(user.role) ? <EquipmentPage user={user} /> : <Navigate to="/" />} />
-      <Route path="/inventory" element={staffRoles.includes(user.role) ? <InventoryPage role={user.role} /> : <Navigate to="/" />} />
+      <Route path="/patients" element={allowsDomain(user, 'patients') && staffRoles.includes(user.role) ? <Patients user={user} /> : <Navigate to="/" />} />
+      <Route path="/patients/:id" element={allowsDomain(user, 'patients') && staffRoles.includes(user.role) ? <PatientDetailRoute user={user} /> : <Navigate to="/" />} />
+      <Route path="/appointments" element={allowsDomain(user, 'appointments') && staffRoles.includes(user.role) ? <Appointments user={user} /> : <Navigate to="/" />} />
+      <Route path="/waitlist" element={allowsDomain(user, 'waitlist') && waitlistRoles.includes(user.role) ? <WaitlistPanel canSchedule={cashRoles.includes(user.role)} /> : <Navigate to="/" />} />
+      <Route path="/team" element={allowsDomain(user, 'team') && staffRoles.includes(user.role) ? <TeamPage user={user} /> : <Navigate to="/" />} />
+      <Route path="/equipment" element={allowsDomain(user, 'equipment') && staffRoles.includes(user.role) ? <EquipmentPage user={user} /> : <Navigate to="/" />} />
+      <Route path="/inventory" element={allowsDomain(user, 'inventory') && staffRoles.includes(user.role) ? <InventoryPage role={user.role} /> : <Navigate to="/" />} />
       <Route path="/messages" element={staffRoles.includes(user.role) ? <CollabPage user={user} /> : <Navigate to="/" />} />
-      <Route path="/materials" element={staffRoles.includes(user.role) ? <MaterialsPage role={user.role} /> : <Navigate to="/" />} />
-      <Route path="/cabinet-ready" element={staffRoles.includes(user.role) ? <CabinetReadyPage user={user} /> : <Navigate to="/" />} />
-      <Route path="/sterilization" element={canSeeSterilization(user.role) ? <SterilizationPage user={user} /> : <Navigate to="/" />} />
-      <Route path="/appointments/:appointmentId/visit" element={<VisitPage user={user} />} />
-      <Route path="/procedures" element={<Procedures user={user} />} />
-      <Route path="/procedures/:id" element={<ProcedureDetail user={user} />} />
-      <Route path="/finance/daily" element={cashRoles.includes(user.role) ? <DailyReportPage /> : <Navigate to="/" />} />
-      <Route path="/comms" element={managementRoles.includes(user.role) ? <CommsPage /> : <Navigate to="/" />} />
-      <Route path="/portal-requests" element={portalRequestRoles.includes(user.role) ? <RescheduleRequestsPage /> : <Navigate to="/" />} />
-      <Route path="/feedback" element={['clinic_manager', 'doctor', 'administrator'].includes(user.role) ? <FeedbackPage role={user.role} /> : <Navigate to="/" />} />
-      <Route path="/reports" element={managementRoles.includes(user.role) ? <ReportsPage /> : <Navigate to="/" />} />
-      <Route path="/estimates" element={managementRoles.includes(user.role) ? <EstimatesPage /> : <Navigate to="/" />} />
-      <Route path="/manager-assistant" element={managementRoles.includes(user.role) ? <ManagerAssistant /> : <Navigate to="/" />} />
-      <Route path="/security/access-log" element={managementRoles.includes(user.role) ? <AccessLogPage /> : <Navigate to="/" />} />
+      <Route path="/materials" element={allowsDomain(user, 'materials') && staffRoles.includes(user.role) ? <MaterialsPage role={user.role} /> : <Navigate to="/" />} />
+      <Route path="/cabinet-ready" element={allowsDomain(user, 'cabinet_ready') && staffRoles.includes(user.role) ? <CabinetReadyPage user={user} /> : <Navigate to="/" />} />
+      <Route path="/sterilization" element={allowsDomain(user, 'sterilization') && canSeeSterilization(user.role) ? <SterilizationPage user={user} /> : <Navigate to="/" />} />
+      <Route path="/appointments/:appointmentId/visit" element={allowsDomain(user, 'appointments') && staffRoles.includes(user.role) ? <VisitPage user={user} /> : <Navigate to="/" />} />
+      <Route path="/procedures" element={allowsDomain(user, 'procedures') && staffRoles.includes(user.role) ? <Procedures user={user} /> : <Navigate to="/" />} />
+      <Route path="/procedures/:id" element={allowsDomain(user, 'procedures') && staffRoles.includes(user.role) ? <ProcedureDetail user={user} /> : <Navigate to="/" />} />
+      <Route path="/finance/daily" element={allowsDomain(user, 'finance') && cashRoles.includes(user.role) ? <DailyReportPage /> : <Navigate to="/" />} />
+      <Route path="/comms" element={allowsDomain(user, 'comms') && managementRoles.includes(user.role) ? <CommsPage /> : <Navigate to="/" />} />
+      <Route path="/portal-requests" element={allowsDomain(user, 'portal_requests') && portalRequestRoles.includes(user.role) ? <RescheduleRequestsPage /> : <Navigate to="/" />} />
+      <Route path="/feedback" element={allowsDomain(user, 'feedback') && ['clinic_manager', 'doctor', 'administrator'].includes(user.role) ? <FeedbackPage role={user.role} /> : <Navigate to="/" />} />
+      <Route path="/reports" element={allowsDomain(user, 'reports') && managementRoles.includes(user.role) ? <ReportsPage /> : <Navigate to="/" />} />
+      <Route path="/estimates" element={allowsDomain(user, 'estimates') && managementRoles.includes(user.role) ? <EstimatesPage /> : <Navigate to="/" />} />
+      <Route path="/manager-assistant" element={allowsDomain(user, 'manager_assistant') && managementRoles.includes(user.role) ? <ManagerAssistant /> : <Navigate to="/" />} />
+      <Route path="/security/access-log" element={allowsDomain(user, 'access_log') && managementRoles.includes(user.role) ? <AccessLogPage /> : <Navigate to="/" />} />
       <Route path="/security/sessions" element={staffRoles.includes(user.role) ? <SessionsPage /> : <Navigate to="/" />} />
-      <Route path="/automations" element={managementRoles.includes(user.role) ? <AutomationsPage /> : <Navigate to="/" />} />
-      <Route path="/import-export" element={managementRoles.includes(user.role) ? <ImportExportPage /> : <Navigate to="/" />} />
+      <Route path="/automations" element={allowsDomain(user, 'automations') && managementRoles.includes(user.role) ? <AutomationsPage /> : <Navigate to="/" />} />
+      <Route path="/import-export" element={allowsDomain(user, 'import_export') && managementRoles.includes(user.role) ? <ImportExportPage /> : <Navigate to="/" />} />
       <Route path="/setup" element={managementRoles.includes(user.role) ? <Setup user={user} /> : <Navigate to="/" />} />
       <Route path="/staff" element={managementRoles.includes(user.role) ? <StaffOnboarding /> : <Navigate to="/" />} />
-      <Route path="/staff/:id" element={managementRoles.includes(user.role) ? <StaffDetail /> : <Navigate to="/" />} />
+      <Route path="/staff/:id" element={managementRoles.includes(user.role) ? <StaffDetail user={user} /> : <Navigate to="/" />} />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
   </Layout>;

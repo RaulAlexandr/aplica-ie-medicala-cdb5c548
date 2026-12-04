@@ -1,5 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Access } from '../access';
 import { apiErrorMessage, Patient } from '../api/client';
 import { listPatientDocuments } from '../documents/api';
 import { listPublishedForms } from '../forms/api';
@@ -24,7 +25,7 @@ function CopyLink({ label, path }: { label: string; path: string }) {
     <button type="button" className="secondary" onClick={() => void copy()}>{copied ? 'Copiat' : 'Copiază linkul'}</button></div>;
 }
 
-export function PatientPortalSection({ patient, canClinical }: { patient: Patient; canClinical: boolean }) {
+export function PatientPortalSection({ patient, canClinical, access }: { patient: Patient; canClinical: boolean; access?: Access }) {
   const client = useQueryClient();
   const section = useQuery({ queryKey: ['portal-section', patient.id], queryFn: () => getPortalSection(patient.id) });
   const refresh = () => client.invalidateQueries({ queryKey: ['portal-section', patient.id] });
@@ -84,46 +85,53 @@ export function PatientPortalSection({ patient, canClinical }: { patient: Patien
     </form>}
     <CopyLink label="Link de autentificare în portal" path={data.login_path} />
 
-    {canClinical && data.can.publish && <PortalPublications patientId={patient.id} documents={data.documents ?? []} plans={data.plans ?? []} onChange={refresh} />}
+    {canClinical && data.can.publish && <PortalPublications patientId={patient.id}
+      documents={access?.domains.documents === false ? undefined : data.documents ?? []}
+      plans={access?.domains.treatment_plans === false ? undefined : data.plans ?? []}
+      onChange={refresh} />}
     <PortalForms patientId={patient.id} forms={data.forms} canSeeAnswers={canClinical} onChange={refresh} />
   </section>;
 }
 
-function PortalPublications({ patientId, documents, plans, onChange }: { patientId: string; documents: NonNullable<Awaited<ReturnType<typeof getPortalSection>>['documents']>; plans: NonNullable<Awaited<ReturnType<typeof getPortalSection>>['plans']>; onChange: () => void }) {
-  const patientDocuments = useQuery({ queryKey: ['portal-candidate-documents', patientId], queryFn: () => listPatientDocuments(patientId) });
-  const patientPlans = useQuery({ queryKey: ['portal-candidate-plans', patientId], queryFn: () => listPatientPlans(patientId) });
+function PortalPublications({ patientId, documents, plans, onChange }: { patientId: string; documents?: NonNullable<Awaited<ReturnType<typeof getPortalSection>>['documents']>; plans?: NonNullable<Awaited<ReturnType<typeof getPortalSection>>['plans']>; onChange: () => void }) {
+  const patientDocuments = useQuery({ queryKey: ['portal-candidate-documents', patientId], queryFn: () => listPatientDocuments(patientId), enabled: documents !== undefined });
+  const patientPlans = useQuery({ queryKey: ['portal-candidate-plans', patientId], queryFn: () => listPatientPlans(patientId), enabled: plans !== undefined });
   const publishDocument = useMutation({ mutationFn: (id: string) => publishPortalDocument(patientId, id), onSuccess: onChange });
   const withdrawDocument = useMutation({ mutationFn: withdrawPortalDocument, onSuccess: onChange });
   const publishPlan = useMutation({ mutationFn: (id: string) => publishPortalPlan(patientId, id), onSuccess: onChange });
   const withdrawPlan = useMutation({ mutationFn: withdrawPortalPlan, onSuccess: onChange });
   const error = [publishDocument, withdrawDocument, publishPlan, withdrawPlan].find(mutation => mutation.isError)?.error;
-  const activeDocument = useMemo(() => new Map(documents.filter(row => !row.withdrawn_at).map(row => [row.document_id, row])), [documents]);
-  const activePlan = useMemo(() => new Map(plans.filter(row => !row.withdrawn_at).map(row => [row.plan_id, row])), [plans]);
+  const activeDocument = useMemo(() => new Map(documents?.filter(row => !row.withdrawn_at).map(row => [row.document_id, row])), [documents]);
+  const activePlan = useMemo(() => new Map(plans?.filter(row => !row.withdrawn_at).map(row => [row.plan_id, row])), [plans]);
   return <>
     {error !== undefined && <p className="error" role="alert">{apiErrorMessage(error)}</p>}
-    <h3>Documente în portal</h3>
-    {patientDocuments.data?.length === 0 && <p className="muted">Pacientul nu are documente încărcate.</p>}
-    <div className="pp-list">{patientDocuments.data?.filter(row => row.status === 'active').map(row => {
-      const published = activeDocument.get(row.id);
-      return <article key={row.id} className="pp-row"><div><strong className="pp-break">{row.original_filename}</strong>
-        <span>{published ? `Publicat la ${when(published.published_at)}` : 'Nepublicat: pacientul nu îl vede'}</span></div>
-        <div className="pp-actions">{published
-          ? <button type="button" className="secondary" disabled={withdrawDocument.isPending} onClick={() => withdrawDocument.mutate(published.id)}>Retrage din portal</button>
-          : <button type="button" className="secondary" disabled={publishDocument.isPending} onClick={() => publishDocument.mutate(row.id)}>Publică în portal</button>}</div>
-      </article>;
-    })}</div>
-    <h3>Planuri în portal</h3>
-    {patientPlans.data?.length === 0 && <p className="muted">Pacientul nu are planuri de tratament.</p>}
-    <div className="pp-list">{patientPlans.data?.filter(row => row.status !== 'cancelled').map(row => {
-      const published = activePlan.get(row.id);
-      return <article key={row.id} className="pp-row"><div><strong>{row.title}</strong>
-        <span>{published ? `Publicată versiunea ${published.version} la ${when(published.published_at)}. Modificările ulterioare apar după o nouă publicare.` : 'Nepublicat: pacientul nu îl vede'}</span></div>
-        <div className="pp-actions">
-          <button type="button" className="secondary" disabled={publishPlan.isPending} onClick={() => publishPlan.mutate(row.id)}>{published ? 'Publică varianta curentă' : 'Publică în portal'}</button>
-          {published && <button type="button" className="secondary" disabled={withdrawPlan.isPending} onClick={() => withdrawPlan.mutate(published.id)}>Retrage din portal</button>}
-        </div>
-      </article>;
-    })}</div>
+    {documents && <>
+      <h3>Documente în portal</h3>
+      {patientDocuments.data?.length === 0 && <p className="muted">Pacientul nu are documente încărcate.</p>}
+      <div className="pp-list">{patientDocuments.data?.filter(row => row.status === 'active').map(row => {
+        const published = activeDocument.get(row.id);
+        return <article key={row.id} className="pp-row"><div><strong className="pp-break">{row.original_filename}</strong>
+          <span>{published ? `Publicat la ${when(published.published_at)}` : 'Nepublicat: pacientul nu îl vede'}</span></div>
+          <div className="pp-actions">{published
+            ? <button type="button" className="secondary" disabled={withdrawDocument.isPending} onClick={() => withdrawDocument.mutate(published.id)}>Retrage din portal</button>
+            : <button type="button" className="secondary" disabled={publishDocument.isPending} onClick={() => publishDocument.mutate(row.id)}>Publică în portal</button>}</div>
+        </article>;
+      })}</div>
+    </>}
+    {plans && <>
+      <h3>Planuri în portal</h3>
+      {patientPlans.data?.length === 0 && <p className="muted">Pacientul nu are planuri de tratament.</p>}
+      <div className="pp-list">{patientPlans.data?.filter(row => row.status !== 'cancelled').map(row => {
+        const published = activePlan.get(row.id);
+        return <article key={row.id} className="pp-row"><div><strong>{row.title}</strong>
+          <span>{published ? `Publicată versiunea ${published.version} la ${when(published.published_at)}. Modificările ulterioare apar după o nouă publicare.` : 'Nepublicat: pacientul nu îl vede'}</span></div>
+          <div className="pp-actions">
+            <button type="button" className="secondary" disabled={publishPlan.isPending} onClick={() => publishPlan.mutate(row.id)}>{published ? 'Publică varianta curentă' : 'Publică în portal'}</button>
+            {published && <button type="button" className="secondary" disabled={withdrawPlan.isPending} onClick={() => withdrawPlan.mutate(published.id)}>Retrage din portal</button>}
+          </div>
+        </article>;
+      })}</div>
+    </>}
   </>;
 }
 
