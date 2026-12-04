@@ -26,8 +26,8 @@ const textOf = (node: TestRenderer.ReactTestInstance): string => node.children.m
 const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); };
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-async function renderApp(role: string, path: string) {
-  vi.spyOn(client, 'me').mockResolvedValue(userWithRole(role));
+async function renderApp(role: string, path: string, access?: client.User['access']) {
+  vi.spyOn(client, 'me').mockResolvedValue({ ...userWithRole(role), access });
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => { renderer = TestRenderer.create(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={newClient()}><App /></QueryClientProvider></MemoryRouter>); });
   await flush();
@@ -151,4 +151,44 @@ describe('T12 forms mounting', () => {
       await act(async () => r.unmount());
     });
   }
+});
+
+describe('F15 domain access on routes and menu', () => {
+  it.each([
+    ['/patients', '/patients/p1', 'patients'],
+    ['/appointments', '/appointments/fictive/visit', 'appointments'],
+    ['/procedures', '/procedures/fictive', 'procedures'],
+    ['/waitlist', '/waitlist', 'waitlist'],
+    ['/cabinet-ready', '/cabinet-ready', 'cabinet_ready'],
+    ['/finance/daily', '/finance/daily', 'finance'],
+    ['/portal-requests', '/portal-requests', 'portal_requests'],
+  ])('hides %s and redirects a deep link to %s', async (link, path, domain) => {
+    const r = await renderApp('reception', path, { domains: { [domain]: false }, medical: {} });
+    expect(navLinks(r)).not.toContain(link);
+    expect(navLinks(r)).toContain('/security/sessions');
+    expect(textOf(r.root)).toContain('PREZENTAREA CLINICII');
+    if (domain === 'patients') {
+      expect(client.getPatient).not.toHaveBeenCalled();
+      expect(client.countPatients).not.toHaveBeenCalled();
+    }
+    if (domain === 'appointments') expect(client.listAppointments).not.toHaveBeenCalled();
+    await act(async () => r.unmount());
+  });
+
+  it('preserves role restrictions even when the API reports an enabled domain', async () => {
+    const r = await renderApp('reception', '/reports', { domains: { reports: true }, medical: {} });
+    expect(navLinks(r)).not.toContain('/reports');
+    expect(pages(r)).not.toContain('reports');
+    await act(async () => r.unmount());
+  });
+
+  it.each([true, false])('renders only the generic alert for redacted data when the indicator is %s', async indicator => {
+    vi.mocked(client.getPatient).mockResolvedValue({
+      ...patient, allergies: null, medical_alerts: null, medications: null, notes: null, has_medical_alerts: indicator,
+    });
+    const r = await renderApp('reception', '/patients/p1', { domains: {}, medical: { medical_alerts: false, patient_medical: false } });
+    expect(textOf(r.root).includes('Alertă medicală (fără detalii)')).toBe(indicator);
+    expect(textOf(r.root)).not.toMatch(/Nicio alergie|Nicio alertă medicală|Niciun medicament|Nicio notă înregistrată/);
+    await act(async () => r.unmount());
+  });
 });
