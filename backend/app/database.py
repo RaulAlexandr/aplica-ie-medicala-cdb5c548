@@ -123,6 +123,20 @@ class User(Base):
     clinic: Mapped[Clinic] = relationship(back_populates="users")
 
 
+class StaffAccessOverride(Base):
+    """F15: one row per switched-off access key; a missing row means ON."""
+    __tablename__ = "staff_access_overrides"
+    id: Mapped[UUID] = mapped_column(UUIDType, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    key: Mapped[str] = mapped_column(String(40), nullable=False)
+    allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "user_id", "key", name="uq_staff_access_override"),
+        CheckConstraint("NOT allowed", name="ck_staff_access_override_off"),
+    )
+
+
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
     id: Mapped[UUID] = mapped_column(UUIDType, primary_key=True, default=uuid4)
