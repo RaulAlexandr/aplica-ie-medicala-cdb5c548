@@ -57,3 +57,34 @@ describe('ConversationalRules', () => {
     tree.unmount();
   });
 });
+
+it('requires a new preview after an edit and shows the loading state through save', async () => {
+  vi.mocked(conversationalApi.proposeConversationalRule).mockResolvedValue(proposal);
+  vi.mocked(conversationalApi.previewConversationalProposal).mockResolvedValue(preview);
+  const updated = { ...proposal, definition: { ...definition, name: 'Necesar materiale fictive' } };
+  let finishSave: (value: typeof updated) => void = () => {};
+  vi.mocked(conversationalApi.editConversationalProposal).mockReturnValue(new Promise(resolve => {
+    finishSave = resolve;
+  }));
+  const tree = TestRenderer.create(<ConversationalRules />);
+  const click = async (label: string) => {
+    await act(async () => { button(tree, label).props.onClick(); });
+  };
+  await click('Propune configurația');
+  await click('Previzualizează necesarul pe 7 zile');
+  expect(button(tree, 'Aprobă și creează regula T25').props.disabled).toBe(false);
+
+  act(() => {
+    tree.root.findByProps({ value: definition.name }).props.onChange({ target: { value: updated.definition.name } });
+  });
+  expect(button(tree, 'Previzualizează necesarul pe 7 zile').props.disabled).toBe(true);
+  expect(button(tree, 'Aprobă și creează regula T25').props.disabled).toBe(true);
+  await click('Salvează configurația');
+  expect(button(tree, 'Se salvează…').props.disabled).toBe(true);
+  expect(conversationalApi.editConversationalProposal).toHaveBeenCalledWith(proposal.id, updated.definition);
+  await act(async () => { finishSave(updated); });
+  expect(button(tree, 'Aprobă și creează regula T25').props.disabled).toBe(true);
+  await click('Previzualizează necesarul pe 7 zile');
+  expect(button(tree, 'Aprobă și creează regula T25').props.disabled).toBe(false);
+  tree.unmount();
+});
