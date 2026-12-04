@@ -17,3 +17,9 @@ action requests return a clarification without running a report.
 
 The deterministic simulator returns no numeric result. This interface makes no
 claim of real AI; managers must verify results through the linked T24 records.
+
+Provider output is revalidated; an exception or a malformed result yields a
+clarification, never a report. Every clarification states that the assistant is
+read-only and that changes are made from the existing pages with their own
+permissions. Capabilities are the 15 T24 keys of `ai-simulated-v1.md`, for
+example `indicator:appointments_total` or `indicator:receipts_net_by_method`.
