@@ -50,6 +50,12 @@ describe('AutomationsPage', () => {
     vi.mocked(automationApi.decideAutomation).mockResolvedValue({ ...task, status: 'succeeded' } as never);
     vi.mocked(automationApi.listAutomationExecutions).mockResolvedValue([task as never]);
     const renderer = await render([rule], [task]);
+    // Wait for the mocked queries to render instead of trusting the fixed 5 ms tick, which a loaded CI runner can outlast.
+    const hasButton = (label: string) => renderer.root.findAllByType('button').some(button => text(button) === label);
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+      if (!hasButton('Activează') || !hasButton('Aprobă sarcina')) throw new Error('rules and pending approvals not rendered yet');
+    });
     expect(renderer.root.findAllByType('button').some(button => text(button) === 'Activează')).toBe(true);
     await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Editează')!.props.onClick(); });
     expect(renderer.root.findAll(node => node.type === 'h2').some(node => text(node) === 'Editează v1 (salvarea creează o versiune nouă)')).toBe(true);
