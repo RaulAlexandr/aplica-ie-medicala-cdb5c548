@@ -8,6 +8,7 @@ import App, { PatientDetail } from './App';
 // Page components have their own tests; here only the mounting and the role gates of App.tsx are checked.
 vi.mock('./waitlist/Waitlist', () => ({ WaitlistPanel: ({ canSchedule }: { canSchedule: boolean }) => <section data-page="waitlist" data-can-schedule={String(canSchedule)}>Pagina listei de așteptare</section> }));
 vi.mock('./reports/ReportsPage', () => ({ ReportsPage: () => <section data-page="reports">Pagina rapoartelor</section> }));
+vi.mock('./manager-assistant/ManagerAssistant', () => ({ ManagerAssistant: () => <section data-page="manager-assistant">Asistent manager</section> }));
 vi.mock('./forms/Forms', () => ({
   FormTemplateEditor: () => <section data-page="template-editor">Editor de șabloane</section>,
   PatientFormsPanel: ({ canReview }: { patientId: string; canReview?: boolean }) => <section data-page="patient-forms" data-can-review={String(canReview)}>Formulare pacient</section>,
@@ -80,6 +81,25 @@ describe('T24 reports route', () => {
       expect(pages(r)).toEqual([]);
       expect(navLinks(r)).not.toContain('/reports');
       expect(textOf(r.root)).toContain('Overview');
+      await act(async () => r.unmount());
+    });
+  }
+});
+
+describe('T28 manager assistant route', () => {
+  for (const role of ['clinic_manager', 'administrator']) {
+    it(`${role} sees the assistant and navigation link`, async () => {
+      const r = await renderApp(role, '/manager-assistant');
+      expect(pages(r)).toEqual(['manager-assistant']);
+      expect(navLinks(r)).toContain('/manager-assistant');
+      await act(async () => r.unmount());
+    });
+  }
+  for (const role of ['doctor', 'assistant', 'reception']) {
+    it(`${role} cannot open the assistant route or link`, async () => {
+      const r = await renderApp(role, '/manager-assistant');
+      expect(pages(r)).toEqual([]);
+      expect(navLinks(r)).not.toContain('/manager-assistant');
       await act(async () => r.unmount());
     });
   }

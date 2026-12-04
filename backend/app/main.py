@@ -47,6 +47,7 @@ from app.forms.router import router as forms_router
 from app.import_export.router import router as import_export_router
 from app.inventory.router import router as inventory_router
 from app.locations.router import router as locations_router
+from app.manager_assistant.router import router as manager_assistant_router
 from app.materials.router import router as materials_router
 from app.odontogram.router import router as odontogram_router
 from app.operations.observability import log_event
@@ -244,6 +245,7 @@ app.include_router(staff_management_router, prefix="/api")
 app.include_router(security_router, prefix="/api")
 app.include_router(reports_router, prefix="/api")
 app.include_router(estimates_router, prefix="/api")
+app.include_router(manager_assistant_router, prefix="/api")
 app.include_router(team_router, prefix="/api")
 app.include_router(collab_router, prefix="/api")
 app.include_router(cabinet_ready_router, prefix="/api")

@@ -13,6 +13,7 @@ import { CommsPage } from './comms/CommsPage';
 import { FeedbackPage, PublicCampaignUnsubscribePage, PublicFeedbackPage } from './feedback/FeedbackPage';
 import { ReportsPage } from './reports/ReportsPage';
 import { EstimatesPage } from './estimates/EstimatesPage';
+import { ManagerAssistant } from './manager-assistant/ManagerAssistant';
 import { StaffDetail } from './staff/StaffDetail';
 import { TeamPage } from './team/TeamPage';
 import { CabinetReadyPage } from './cabinet_ready/CabinetReadyPage';
@@ -82,6 +83,7 @@ function Layout({ user, children, onLogout }: { user: User; children: ReactNode;
         {portalRequestRoles.includes(user.role) && <Link to="/portal-requests">Cereri portal</Link>}
         {managementRoles.includes(user.role) && <Link to="/reports">Rapoarte</Link>}
         {managementRoles.includes(user.role) && <Link to="/estimates">Estimări</Link>}
+        {managementRoles.includes(user.role) && <Link to="/manager-assistant">Asistent manager</Link>}
         {managementRoles.includes(user.role) && <Link to="/comms">Comunicare</Link>}
         {managementRoles.includes(user.role) && <Link to="/security/access-log">Jurnal de acces</Link>}
         {managementRoles.includes(user.role) && <Link to="/automations">Automatizări</Link>}
@@ -611,6 +613,7 @@ export default function App() {
       <Route path="/feedback" element={['clinic_manager', 'doctor', 'administrator'].includes(user.role) ? <FeedbackPage role={user.role} /> : <Navigate to="/" />} />
       <Route path="/reports" element={managementRoles.includes(user.role) ? <ReportsPage /> : <Navigate to="/" />} />
       <Route path="/estimates" element={managementRoles.includes(user.role) ? <EstimatesPage /> : <Navigate to="/" />} />
+      <Route path="/manager-assistant" element={managementRoles.includes(user.role) ? <ManagerAssistant /> : <Navigate to="/" />} />
       <Route path="/security/access-log" element={managementRoles.includes(user.role) ? <AccessLogPage /> : <Navigate to="/" />} />
       <Route path="/security/sessions" element={staffRoles.includes(user.role) ? <SessionsPage /> : <Navigate to="/" />} />
       <Route path="/automations" element={managementRoles.includes(user.role) ? <AutomationsPage /> : <Navigate to="/" />} />

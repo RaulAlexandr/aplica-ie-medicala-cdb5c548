@@ -1,0 +1,11 @@
+.manager-assistant { max-width: 900px; margin: 0 auto; }
+.manager-assistant-form, .manager-assistant-answer { display: grid; gap: 1rem; padding: 1.25rem; border: 1px solid var(--border, #d6dce5); border-radius: 12px; background: var(--surface, #fff); }
+.manager-assistant-form label { display: grid; gap: .4rem; }
+.manager-assistant-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.manager-assistant input, .manager-assistant select { box-sizing: border-box; width: 100%; min-width: 0; }
+.manager-assistant-value { font-size: 1.4rem; font-weight: 700; overflow-wrap: anywhere; }
+.manager-assistant-value span { font-size: 1rem; font-weight: 400; }
+.manager-assistant-answer p, .manager-assistant-answer li { overflow-wrap: anywhere; }
+.manager-assistant-error { color: #a21d28; }
+.manager-assistant-clarification { padding: 1rem; border-left: 4px solid #b7791f; }
+@media (max-width: 600px) { .manager-assistant-period { grid-template-columns: 1fr; } .manager-assistant-form, .manager-assistant-answer { padding: 1rem; } }
