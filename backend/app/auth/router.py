@@ -46,6 +46,7 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     role: str
+    access: dict[str, dict[str, bool]]
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
 async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
@@ -98,7 +99,7 @@ async def logout(payload: LogoutRequest, db: AsyncSession = Depends(get_db), use
 
 @router.get("/me", response_model=UserResponse)
 async def me(user: User = Depends(get_current_user)) -> UserResponse:
-    return UserResponse(id=str(user.id), clinic_id=str(user.clinic_id), full_name=user.full_name, email=user.email, role=user.role)
+    return UserResponse(id=str(user.id), clinic_id=str(user.clinic_id), full_name=user.full_name, email=user.email, role=user.role, access=user.access)
 
 
 @router.post("/change-password", status_code=204)

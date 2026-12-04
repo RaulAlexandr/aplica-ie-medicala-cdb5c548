@@ -10,6 +10,7 @@ from pwdlib import PasswordHash
 from sqlalchemy import exists, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.access import DOMAIN_ROLES, current_access, load_access
 from app.config import settings
 from app.database import LoginAttempt, LoginUnlock, RefreshToken, User, get_db, utcnow
 
@@ -162,6 +163,9 @@ async def get_current_user(credentials=Depends(bearer), db: AsyncSession = Depen
         raise HTTPException(status_code=401, detail="Password changed; sign in again")
     if user.current_session_id and not row[1]:
         raise HTTPException(status_code=401, detail="Session ended; sign in again")
+    # F15: computed once per request (FastAPI caches this dependency) and read by response builders.
+    user.access = await load_access(db, user)
+    current_access.set(user.access)
     return user
 
 
@@ -173,4 +177,14 @@ def require_roles(*roles: str):
         if user.role not in roles:
             raise HTTPException(status_code=403, detail="Insufficient permissions")
         return user
+    return dependency
+
+
+def require_domain(key: str):
+    """F15: 403 when the manager switched this domain off for the user. Roles without the domain pass through."""
+    if key not in DOMAIN_ROLES:
+        raise ValueError(f"Unknown access domain: {key}")
+    async def dependency(user: User = Depends(get_current_user)) -> None:
+        if user.access["domains"].get(key) is False:
+            raise HTTPException(status_code=403, detail="Acces oprit de manager pentru această secțiune")
     return dependency

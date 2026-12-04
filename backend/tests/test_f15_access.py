@@ -116,7 +116,7 @@ async def add_procedure(sessions, ctx):
         location_id = await session.scalar(select(ClinicLocation.id).where(ClinicLocation.clinic_id == clinic_id))
         room = Room(clinic_id=clinic_id, location_id=location_id, name=f"Cabinet {uuid4().hex[:4]}")
         catalog = ProcedureCatalog(clinic_id=clinic_id, code="F15", code_lower="f15", name="Obturație fictivă",
-                                   default_duration_minutes=30, base_price=Decimal("100"))
+                                   default_duration_minutes=30, base_price=Decimal(100))
         session.add_all([room, catalog])
         await session.flush()
         appointment = Appointment(clinic_id=clinic_id, patient_id=patient_id, doctor_id=doctor_id, room_id=room.id,
@@ -125,7 +125,7 @@ async def add_procedure(sessions, ctx):
         await session.flush()
         procedure = PerformedProcedure(clinic_id=clinic_id, appointment_id=appointment.id, patient_id=patient_id,
                                        procedure_catalog_id=catalog.id, executed_by_id=doctor_id, procedure_code="F15",
-                                       procedure_name="Obturație fictivă", procedure_base_price=Decimal("100"),
+                                       procedure_name="Obturație fictivă", procedure_base_price=Decimal(100),
                                        procedure_default_duration=30, tooth_fdi="16", tooth_surface="occlusal",
                                        notes="Notă manoperă fictivă", status="completed")
         session.add(procedure)

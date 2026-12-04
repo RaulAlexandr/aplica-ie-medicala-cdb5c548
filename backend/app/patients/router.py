@@ -6,12 +6,27 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.access import medical_allowed
 from app.auth.service import require_roles
 from app.database import AuditEvent, Patient, PatientRevision, User, get_db, utcnow
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 PATIENT_FIELDS = ("first_name", "last_name", "date_of_birth", "sex", "phone", "email", "address", "emergency_contact", "occupation", "allergies", "medications", "chronic_diseases", "pregnancy_status", "smoking_status", "previous_surgeries", "relevant_medical_conditions", "medical_alerts", "notes")
 CLINICAL_FIELDS = {"allergies", "medications", "chronic_diseases", "pregnancy_status", "smoking_status", "previous_surgeries", "relevant_medical_conditions", "medical_alerts", "notes"}
+ALERT_FIELDS = {"allergies", "medical_alerts"}  # F15 key medical_alerts; the rest of CLINICAL_FIELDS is patient_medical
+
+
+def hidden_medical_fields() -> set[str]:
+    hidden = set() if medical_allowed("medical_alerts") else set(ALERT_FIELDS)
+    return hidden if medical_allowed("patient_medical") else hidden | (CLINICAL_FIELDS - ALERT_FIELDS)
+
+
+def mask_patient_fields(data: dict) -> dict:
+    """F15: null the medical fields switched off for the current user; has_medical_alerts stays truthful."""
+    data["has_medical_alerts"] = any((data.get(field) or "").strip() for field in ALERT_FIELDS)
+    for field in hidden_medical_fields():
+        data[field] = None
+    return data
 
 class PatientPayload(BaseModel):
     first_name: str = Field(min_length=1, max_length=80)
@@ -70,6 +85,7 @@ class PatientResponse(PatientPayload):
     clinic_id: UUID
     created_at: datetime
     updated_at: datetime
+    has_medical_alerts: bool = False
 class PatientRevisionResponse(BaseModel):
     id: UUID
     actor_id: UUID
@@ -80,7 +96,8 @@ class PatientRevisionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 def response(patient: Patient) -> PatientResponse:
-    return PatientResponse.model_validate(patient, from_attributes=True)
+    data = PatientResponse.model_validate(patient, from_attributes=True).model_dump()
+    return PatientResponse.model_validate(mask_patient_fields(data))
 
 def _serialized(value: object) -> str | None:
     if value is None:
@@ -139,4 +156,5 @@ async def patient_history(patient_id: UUID, db: AsyncSession = Depends(get_db), 
     if not patient:
         raise HTTPException(404, "Patient not found")
     revisions = await db.scalars(select(PatientRevision).where(PatientRevision.patient_id == patient_id, PatientRevision.clinic_id == user.clinic_id).order_by(PatientRevision.occurred_at.desc()))
-    return list(revisions)
+    hidden = hidden_medical_fields()
+    return [PatientRevisionResponse.model_validate(row).model_copy(update={"previous_value": None, "new_value": None}) if row.field in hidden else row for row in revisions]

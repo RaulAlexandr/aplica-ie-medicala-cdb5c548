@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.access import medical_allowed
 from app.auth.service import require_roles
 from app.database import (
     Appointment,
@@ -211,6 +212,13 @@ class VisitSummaryResponse(BaseModel):
     unresolved_procedures: list[dict]
 
 
+PROCEDURE_DETAIL_FIELDS = ("notes", "tooth_fdi", "tooth_surface")  # F15 key procedure_details
+
+
+def _hidden_details() -> dict:
+    return {} if medical_allowed("procedure_details") else dict.fromkeys(PROCEDURE_DETAIL_FIELDS)
+
+
 def _response(procedure: PerformedProcedure, segments: list | None = None) -> PerformedProcedureResponse:
     # Calculate total duration from explicitly provided segments only
     # Avoid accessing procedure.segments in sync code to prevent lazy loading issues
@@ -222,6 +230,7 @@ def _response(procedure: PerformedProcedure, segments: list | None = None) -> Pe
     return PerformedProcedureResponse.model_validate(
         {
             **procedure.__dict__,
+            **_hidden_details(),
             "current_price": str(procedure.current_price) if procedure.current_price is not None else None,
             "procedure_base_price": str(procedure.procedure_base_price),
             "total_duration_seconds": total_duration,
@@ -496,6 +505,7 @@ async def get_procedure_revisions(
         PerformedProcedureRevisionResponse.model_validate(
             {
                 **r.__dict__,
+                **({"previous_value": None, "new_value": None} if r.field in _hidden_details() else {}),
                 "occurred_at": r.occurred_at.isoformat(),
             },
             from_attributes=True,

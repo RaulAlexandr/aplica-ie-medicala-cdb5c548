@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.service import get_current_user, require_roles
+from app.auth.service import get_current_user, require_domain, require_roles
 from app.database import (
     AccessLog,
     AuditEvent,
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/security", tags=["security"])
 manager = require_roles("clinic_manager", "administrator")
 
 
-@router.get("/access-log")
+@router.get("/access-log", dependencies=[Depends(require_domain("access_log"))])
 async def access_log(patient_id: UUID | None = None, actor_id: UUID | None = None,
     start: datetime | None = None, end: datetime | None = None,
     limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),

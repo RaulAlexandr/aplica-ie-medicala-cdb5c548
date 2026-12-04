@@ -27,6 +27,8 @@ from app.database import (
     get_db,
     utcnow,
 )
+from app.patients.router import mask_patient_fields
+from app.performed_procedures.router import _hidden_details
 
 router = APIRouter(prefix="/clinical-notes", tags=["clinical_notes"])
 
@@ -1106,6 +1108,7 @@ async def get_patient_record(
         "medical_alerts": patient.medical_alerts,
         "relevant_medical_conditions": patient.relevant_medical_conditions,
     }
+    mask_patient_fields(patient_data)
 
     # Get alerts (notes with is_alert=True) - only finalized
     alerts_query = select(ClinicalNote).where(
@@ -1156,6 +1159,7 @@ async def get_patient_record(
             "tooth_surface": proc.tooth_surface,
             "created_at": proc.created_at.isoformat(),
             "updated_at": proc.updated_at.isoformat(),
+            **{key: value for key, value in _hidden_details().items() if key != "notes"},
         })
 
     timeline = await _patient_timeline_events(db, patient_id, user)

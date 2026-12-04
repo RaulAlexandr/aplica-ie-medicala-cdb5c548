@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from jose import JWTError, jwt
@@ -16,6 +16,7 @@ from app.appointment_procedures.router import router as appointment_procedures_r
 from app.appointments.router import availability_router, staff_router
 from app.appointments.router import router as appointments_router
 from app.auth.router import router as auth_router
+from app.auth.service import require_domain
 from app.automations.router import router as automations_router
 from app.cabinet_ready.router import router as cabinet_ready_router
 from app.clinic.router import router as clinic_router
@@ -75,6 +76,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="DentaCare API", version="0.1.0", lifespan=lifespan)
+
+
+def domain(key: str) -> list:
+    """F15 router-level gate; portal_requests, feedback and access_log are gated inside their routers."""
+    return [Depends(require_domain(key))]
 
 
 @asynccontextmanager
@@ -221,40 +227,40 @@ async def security_and_patient_access(request: Request, call_next):
     return response
 app.include_router(auth_router, prefix="/api")
 app.include_router(clinic_router, prefix="/api")
-app.include_router(patients_router, prefix="/api")
-app.include_router(appointments_router, prefix="/api")
-app.include_router(automations_router, prefix="/api")
-app.include_router(conversational_rules_router, prefix="/api")
-app.include_router(appointment_procedures_router, prefix="/api")
-app.include_router(procedures_router, prefix="/api")
+app.include_router(patients_router, prefix="/api", dependencies=domain("patients"))
+app.include_router(appointments_router, prefix="/api", dependencies=domain("appointments"))
+app.include_router(automations_router, prefix="/api", dependencies=domain("automations"))
+app.include_router(conversational_rules_router, prefix="/api", dependencies=domain("automations"))
+app.include_router(appointment_procedures_router, prefix="/api", dependencies=domain("appointments"))
+app.include_router(procedures_router, prefix="/api", dependencies=domain("procedures"))
 app.include_router(performed_procedures_router, prefix="/api")
-app.include_router(clinical_notes_router, prefix="/api")
-app.include_router(ai_entry_router, prefix="/api")
-app.include_router(odontogram_router, prefix="/api")
-app.include_router(periodontal_router, prefix="/api")
-app.include_router(treatment_plans_router, prefix="/api")
-app.include_router(documents_router, prefix="/api")
-app.include_router(finance_router, prefix="/api")
-app.include_router(equipment_router, prefix="/api")
-app.include_router(waitlist_router, prefix="/api")
-app.include_router(inventory_router, prefix="/api")
-app.include_router(import_export_router, prefix="/api")
+app.include_router(clinical_notes_router, prefix="/api", dependencies=domain("clinical_record"))
+app.include_router(ai_entry_router, prefix="/api", dependencies=domain("clinical_record"))
+app.include_router(odontogram_router, prefix="/api", dependencies=domain("odontogram"))
+app.include_router(periodontal_router, prefix="/api", dependencies=domain("periodontal"))
+app.include_router(treatment_plans_router, prefix="/api", dependencies=domain("treatment_plans"))
+app.include_router(documents_router, prefix="/api", dependencies=domain("documents"))
+app.include_router(finance_router, prefix="/api", dependencies=domain("finance"))
+app.include_router(equipment_router, prefix="/api", dependencies=domain("equipment"))
+app.include_router(waitlist_router, prefix="/api", dependencies=domain("waitlist"))
+app.include_router(inventory_router, prefix="/api", dependencies=domain("inventory"))
+app.include_router(import_export_router, prefix="/api", dependencies=domain("import_export"))
 app.include_router(locations_router, prefix="/api")
-app.include_router(materials_router, prefix="/api")
+app.include_router(materials_router, prefix="/api", dependencies=domain("materials"))
 app.include_router(forms_router, prefix="/api")
 app.include_router(availability_router, prefix="/api")
 app.include_router(rooms_router, prefix="/api")
 app.include_router(staff_router, prefix="/api")
 app.include_router(staff_management_router, prefix="/api")
 app.include_router(security_router, prefix="/api")
-app.include_router(reports_router, prefix="/api")
-app.include_router(estimates_router, prefix="/api")
-app.include_router(manager_assistant_router, prefix="/api")
-app.include_router(team_router, prefix="/api")
+app.include_router(reports_router, prefix="/api", dependencies=domain("reports"))
+app.include_router(estimates_router, prefix="/api", dependencies=domain("estimates"))
+app.include_router(manager_assistant_router, prefix="/api", dependencies=domain("manager_assistant"))
+app.include_router(team_router, prefix="/api", dependencies=domain("team"))
 app.include_router(collab_router, prefix="/api")
-app.include_router(cabinet_ready_router, prefix="/api")
-app.include_router(comms_router, prefix="/api")
-app.include_router(sterilization_router, prefix="/api")
+app.include_router(cabinet_ready_router, prefix="/api", dependencies=domain("cabinet_ready"))
+app.include_router(comms_router, prefix="/api", dependencies=domain("comms"))
+app.include_router(sterilization_router, prefix="/api", dependencies=domain("sterilization"))
 app.include_router(portal_router, prefix="/api")
 app.include_router(feedback_router, prefix="/api")
 

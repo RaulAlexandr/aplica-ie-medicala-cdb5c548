@@ -4,13 +4,29 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.auth.access import (
+    MANAGEMENT,
+    MEDICAL_KEYS,
+    build_access,
+    locked_keys,
+    off_keys,
+    role_domains,
+)
 from app.auth.service import get_current_user, hash_password, require_roles, revoke_refresh_tokens
-from app.database import Appointment, AuditEvent, StaffInvitation, User, get_db, utcnow
+from app.database import (
+    Appointment,
+    AuditEvent,
+    StaffAccessOverride,
+    StaffInvitation,
+    User,
+    get_db,
+    utcnow,
+)
 
 router = APIRouter(prefix="/staff", tags=["staff"])
 MANAGEMENT_ROLES = ("clinic_manager", "administrator")
@@ -245,3 +261,56 @@ async def reactivate_staff(staff_id: UUID, user: User = Depends(require_invitati
     await db.commit()
     await db.refresh(staff)
     return staff
+
+
+class AccessUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    domains: dict[str, StrictBool] = {}
+    medical: dict[str, StrictBool] = {}
+
+
+async def access_target(db: AsyncSession, manager: User, staff_id: UUID, for_update: bool = False) -> User:
+    query = select(User).where(User.id == staff_id, User.clinic_id == manager.clinic_id)
+    staff = await db.scalar(query.with_for_update() if for_update else query)  # row lock serializes concurrent edits
+    if not staff:
+        raise HTTPException(404, "Staff member not found")
+    return staff
+
+
+async def access_view(db: AsyncSession, manager: User, staff: User) -> dict:
+    editable = staff.role not in MANAGEMENT and staff.id != manager.id
+    return {"staff_id": str(staff.id), "role": staff.role, "editable": editable,
+            **build_access(staff.role, await off_keys(db, staff)), "locked": locked_keys(staff.role)}
+
+
+@router.get("/members/{staff_id}/access")
+async def get_staff_access(staff_id: UUID, user: User = Depends(require_invitation_manager), db: AsyncSession = Depends(get_db)) -> dict:
+    return await access_view(db, user, await access_target(db, user, staff_id))
+
+
+@router.put("/members/{staff_id}/access")
+async def update_staff_access(staff_id: UUID, payload: AccessUpdate, user: User = Depends(require_invitation_manager), db: AsyncSession = Depends(get_db)) -> dict:
+    staff = await access_target(db, user, staff_id, for_update=True)
+    if staff.role in MANAGEMENT or staff.id == user.id:
+        raise HTTPException(403, "Accesul acestui cont nu poate fi modificat")
+    allowed_domains, locked = set(role_domains(staff.role)), set(locked_keys(staff.role))
+    invalid = [key for key in payload.domains if key not in allowed_domains]
+    invalid += [key for key in payload.medical if key not in MEDICAL_KEYS]
+    if invalid:
+        raise HTTPException(422, f"Chei de acces necunoscute sau în afara rolului: {sorted(invalid)}")
+    changes = {**payload.domains, **payload.medical}
+    if locked & changes.keys():
+        raise HTTPException(422, f"Chei blocate: {sorted(locked & changes.keys())}")
+    off = await off_keys(db, staff)
+    for key, value in changes.items():
+        if value == (key not in off):
+            continue
+        if value:
+            await db.execute(delete(StaffAccessOverride).where(StaffAccessOverride.clinic_id == staff.clinic_id,
+                             StaffAccessOverride.user_id == staff.id, StaffAccessOverride.key == key))
+        else:
+            db.add(StaffAccessOverride(clinic_id=staff.clinic_id, user_id=staff.id, key=key, allowed=False))
+        old, new = ("off", "on") if value else ("on", "off")
+        db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="staff_access", entity_id=staff.id, action=f"{key}:{old}>{new}"))
+    await db.commit()
+    return await access_view(db, user, staff)

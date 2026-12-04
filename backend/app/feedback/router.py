@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.service import require_roles
+from app.auth.service import require_domain, require_roles
 from app.collab.models import CollabTask, CollabTaskEvent
 from app.comms.models import CommConsent, CommOutbox
 from app.comms.service import utc
@@ -119,13 +119,13 @@ async def submit_public_feedback(token: str, payload: FeedbackIn, db: AsyncSessi
     return PublicFeedback(valid=False, message="Mulțumim pentru răspuns.")
 
 
-@router.get("/feedback/settings")
+@router.get("/feedback/settings", dependencies=[Depends(require_domain("feedback"))])
 async def read_settings(db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*MANAGERS))):
     cfg = await get_settings(db, user.clinic_id)
     return {"delay_minutes": cfg.delay_minutes, "negative_threshold": cfg.negative_threshold, "review_enabled": cfg.review_enabled, "review_url": cfg.review_url, "hourly_limit": cfg.hourly_limit}
 
 
-@router.put("/feedback/settings")
+@router.put("/feedback/settings", dependencies=[Depends(require_domain("feedback"))])
 async def write_settings(payload: SettingsIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*MANAGERS))):
     cfg = await db.get(FeedbackSettings, user.clinic_id)
     if not cfg:
@@ -138,7 +138,7 @@ async def write_settings(payload: SettingsIn, db: AsyncSession = Depends(get_db)
     return await read_settings(db, user)
 
 
-@router.get("/feedback")
+@router.get("/feedback", dependencies=[Depends(require_domain("feedback"))])
 async def list_feedback(start: date | None = None, end: date | None = None, doctor_id: UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*MANAGERS, *DOCTORS))):
     query = select(PatientFeedback, Patient.first_name, Patient.last_name, User.full_name).join(Patient, Patient.id == PatientFeedback.patient_id).join(User, User.id == PatientFeedback.doctor_id).where(PatientFeedback.clinic_id == user.clinic_id)
     if user.role == "doctor":
@@ -290,7 +290,7 @@ async def launch_campaign(campaign_id: UUID, db: AsyncSession = Depends(get_db),
     return {"id": str(campaign.id), "status": campaign.status, "queued": queued}
 
 
-@router.get("/feedback/report")
+@router.get("/feedback/report", dependencies=[Depends(require_domain("feedback"))])
 async def feedback_report(start: date | None = None, end: date | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*MANAGERS))):
     q = select(PatientFeedback).where(PatientFeedback.clinic_id == user.clinic_id)
     request_q = select(FeedbackRequest).where(FeedbackRequest.clinic_id == user.clinic_id)
