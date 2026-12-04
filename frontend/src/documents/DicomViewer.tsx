@@ -13,7 +13,7 @@ export function DicomMetadataPanel({ meta }: { meta: DicomMetadata }) {
     ['Modalitate', meta.modality ?? '—'], ['Data studiului', meta.study_date ?? '—'], ['Regiune', meta.body_part ?? '—'],
     ['Descriere', meta.study_description ?? '—'], ['Dimensiuni', meta.rows && meta.columns ? `${meta.columns} × ${meta.rows} px` : '—'],
     ['Număr de cadre', String(meta.frames)], ['Biți alocați', meta.bits_allocated ? String(meta.bits_allocated) : '—'],
-    ['Transfer syntax', meta.transfer_syntax_name], ['UID transfer syntax', meta.transfer_syntax_uid],
+    ['Sintaxă de transfer', meta.transfer_syntax_name], ['UID sintaxă de transfer', meta.transfer_syntax_uid],
   ];
   return <dl className="img-meta" aria-label="Metadate DICOM">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
