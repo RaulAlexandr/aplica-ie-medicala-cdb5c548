@@ -1,9 +1,10 @@
 """T25 polling evaluator. Event reads are batched by trigger and executions are unique per source."""
 
 import re
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +15,7 @@ from app.collab.service import create_task
 from app.database import (
     Appointment,
     AppointmentHistory,
+    Clinic,
     Patient,
     PerformedProcedure,
     Recall,
@@ -25,11 +27,14 @@ from app.database import (
     utcnow,
 )
 from app.inventory.models import InventoryItem, InventoryMovement
+from app.materials.router import _requirements
 
 TRIGGERS = {
     "appointment_created", "appointment_cancelled", "appointment_no_show", "visit_closed",
     "procedure_completed", "recall_due", "stock_below_minimum", "plan_unbooked",
+    "materials_horizon_review",
 }
+MATERIALS_HORIZON_REVIEW = "materials_horizon_review"
 CONDITION_FIELDS = {"doctor_role", "appointment_type", "procedure_id", "days", "room_id"}
 CONDITION_OPERATORS = {"eq", "ne", "gt", "gte", "lt", "lte"}
 FIELD_OPERATORS = {
@@ -42,11 +47,21 @@ TEMPLATE_VARIABLES = {"event.type", "appointment.type", "patient.name", "procedu
 TEMPLATE_TOKEN = re.compile(r"\{\{([a-z.]+)\}\}")
 
 
-def validate_definition(*, name: str, trigger: str, conditions: list[dict], action: dict, mode: str) -> None:
+def validate_definition(*, name: str, trigger: str, conditions: list[dict], action: dict, mode: str,
+                        trigger_config: dict | None = None) -> None:
     if trigger not in TRIGGERS:
         raise ValueError("Declanșator necunoscut")
     if mode not in {"automatic", "approval"}:
         raise ValueError("Mod necunoscut")
+    config = trigger_config or {}
+    if not isinstance(config, dict):
+        raise TypeError("Configurația declanșatorului este invalidă")
+    if trigger == MATERIALS_HORIZON_REVIEW:
+        horizon = config.get("horizon_days")
+        if set(config) != {"horizon_days"} or isinstance(horizon, bool) or horizon != 7 or not isinstance(horizon, int) or conditions:
+            raise ValueError("Verificarea necesarului acceptă numai orizontul de 7 zile și fără condiții suplimentare")
+    elif config:
+        raise ValueError("Acest declanșator nu acceptă configurație suplimentară")
     if not name.strip() or len(name) > 160:
         raise ValueError("Numele regulii este obligatoriu și are cel mult 160 de caractere")
     if not isinstance(conditions, list) or len(conditions) > 12:
@@ -191,6 +206,35 @@ async def fetch_events(db: AsyncSession, clinic_id: UUID, trigger: str, after: d
     return []
 
 
+async def fetch_material_horizon_events(db: AsyncSession, clinic_id: UUID, actor_id: UUID,
+                                       horizon_days: int, now: datetime) -> tuple[date, date, list[dict]]:
+    if horizon_days != 7:
+        raise ValueError("Orizontul necesarului trebuie să fie de 7 zile")
+    clinic = await db.get(Clinic, clinic_id)
+    actor = await db.scalar(select(User).where(User.id == actor_id, User.clinic_id == clinic_id))
+    if clinic is None or actor is None:
+        raise ValueError("Clinica sau utilizatorul nu a fost găsit")
+    start_day = now.astimezone(ZoneInfo(clinic.timezone)).date()
+    end_day = start_day + timedelta(days=horizon_days - 1)
+    requirements = await _requirements(db, actor, start_day, end_day)
+    needed = requirements["needed_by_item"]
+    shortage_by_id = {item["item_id"]: item for item in requirements["shortages"]}
+    events = []
+    for item_id in sorted(shortage_by_id):
+        shortage = shortage_by_id[item_id]
+        events.append(_event(f"{item_id}:{start_day.isoformat()}", MATERIALS_HORIZON_REVIEW, now, {
+            "item_id": item_id,
+            "stock.item": shortage["item_name"],
+            "days": horizon_days,
+            "needed": needed.get(item_id, "0.000"),
+            "shortage": shortage["quantity"],
+            "appointment_count": len(shortage["appointments"]),
+            "from_date": requirements["from_date"],
+            "to_date": requirements["to_date"],
+        }))
+    return start_day, end_day, events
+
+
 def _render_title(template: str, data: dict) -> str:
     def replace(match):
         value = data.get(match.group(1))
@@ -235,10 +279,13 @@ async def _perform(db: AsyncSession, execution: AutomationExecution, actor_id: U
 
 
 async def evaluate(db: AsyncSession, clinic_id: UUID, actor_id: UUID) -> dict:
+    now = utcnow()
     versions = (await db.scalars(select(AutomationRuleVersion).where(AutomationRuleVersion.clinic_id == clinic_id, AutomationRuleVersion.is_active.is_(True))
                                  .order_by(AutomationRuleVersion.rule_id))).all()
     created = 0
     for version in versions:
+        if version.trigger == MATERIALS_HORIZON_REVIEW and version.start_at and now < version.start_at:
+            continue
         cursor = version.cursor_at or version.start_at or utcnow()
         assignee = await resolve_assignee(db, clinic_id, version.action)
         retryable = (await db.scalars(select(AutomationExecution).where(AutomationExecution.version_id == version.id, AutomationExecution.clinic_id == clinic_id,
@@ -247,8 +294,13 @@ async def evaluate(db: AsyncSession, clinic_id: UUID, actor_id: UUID) -> dict:
             await _perform(db, run, actor_id, assignee)
         # Plan delay conditions remain false until the configured age is reached. Revisit accepted
         # events since activation so the days condition can become true on a later evaluation.
-        query_after = version.start_at or cursor if version.trigger == "plan_unbooked" else cursor
-        events = await fetch_events(db, clinic_id, version.trigger, query_after)
+        if version.trigger == MATERIALS_HORIZON_REVIEW:
+            horizon_days = (version.trigger_config or {}).get("horizon_days")
+            _start_day, _end_day, events = await fetch_material_horizon_events(
+                db, clinic_id, actor_id, horizon_days, now)
+        else:
+            query_after = version.start_at or cursor if version.trigger == "plan_unbooked" else cursor
+            events = await fetch_events(db, clinic_id, version.trigger, query_after, now)
         high_water = cursor
         for source in events:
             high_water = max(high_water, source["occurred_at"])
@@ -273,6 +325,16 @@ async def evaluate(db: AsyncSession, clinic_id: UUID, actor_id: UUID) -> dict:
     return {"created": created, "active_rules": len(versions)}
 
 
+def _simulation_match(source: dict, action: dict, conditions: list[dict]) -> dict:
+    return {
+        "event_id": source["event_id"],
+        "event_type": source["event_type"],
+        "occurred_at": source["occurred_at"].isoformat(),
+        "title": _render_title(action["title_template"], source["data"]),
+        "conditions": conditions,
+    }
+
+
 async def simulate(db: AsyncSession, clinic_id: UUID, trigger: str, conditions: list[dict], action: dict, days: int) -> dict:
     now = utcnow()
     sources = await fetch_events(db, clinic_id, trigger, now - timedelta(days=days), now)
@@ -280,6 +342,26 @@ async def simulate(db: AsyncSession, clinic_id: UUID, trigger: str, conditions: 
     for source in sources:
         results = condition_results(conditions, source["data"])
         if all(item["matched"] for item in results):
-            matches.append({"event_id": source["event_id"], "event_type": source["event_type"], "occurred_at": source["occurred_at"].isoformat(),
-                           "title": _render_title(action["title_template"], source["data"]), "conditions": results})
+            matches.append(_simulation_match(source, action, results))
     return {"matches": len(matches), "events": matches[:200], "days": days}
+
+
+async def simulate_material_horizon(db: AsyncSession, clinic_id: UUID, actor_id: UUID,
+                                    trigger_config: dict, action: dict) -> dict:
+    horizon_days = trigger_config.get("horizon_days")
+    now = utcnow()
+    start_day, end_day, events = await fetch_material_horizon_events(
+        db, clinic_id, actor_id, horizon_days, now)
+    visible_events = events[:200]
+    return {
+        "mode": "simulated",
+        "trigger": MATERIALS_HORIZON_REVIEW,
+        "days": horizon_days,
+        "events": [_simulation_match(source, action, []) for source in visible_events],
+        "horizon_days": horizon_days,
+        "from_date": start_day.isoformat(),
+        "to_date": end_day.isoformat(),
+        "matches": len(events),
+        "items": [{**source["data"], "title": _render_title(action["title_template"], source["data"])}
+                  for source in visible_events],
+    }
