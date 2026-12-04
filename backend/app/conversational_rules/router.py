@@ -83,9 +83,10 @@ async def _proposal_rule(db: AsyncSession, proposal_id: UUID):
 async def create_proposal(payload: ProposalRequest, response: Response,
                           user: User = Depends(require_roles(*MANAGERS)),
                           db: AsyncSession = Depends(get_db)) -> dict:
+    clinic_id = user.clinic_id
     signature = _signature(payload.description)
     existing = await db.scalar(select(ConversationalRuleProposal).where(
-        ConversationalRuleProposal.clinic_id == user.clinic_id,
+        ConversationalRuleProposal.clinic_id == clinic_id,
         ConversationalRuleProposal.client_request_id == str(payload.client_request_id),
     ))
     if existing:
@@ -109,7 +110,7 @@ async def create_proposal(payload: ProposalRequest, response: Response,
         raise HTTPException(502, "Intenția simulată nu a produs o configurație T25 validă") from exc
 
     proposal = ConversationalRuleProposal(
-        id=uuid4(), clinic_id=user.clinic_id, created_by_id=user.id,
+        id=uuid4(), clinic_id=clinic_id, created_by_id=user.id,
         client_request_id=str(payload.client_request_id), request_signature=signature,
         intent=result.intent.model_dump(mode="json"), definition=rule_input.model_dump(),
         status="draft", created_at=utcnow(), updated_at=utcnow(),
@@ -120,7 +121,7 @@ async def create_proposal(payload: ProposalRequest, response: Response,
     except IntegrityError:
         await db.rollback()
         existing = await db.scalar(select(ConversationalRuleProposal).where(
-            ConversationalRuleProposal.clinic_id == user.clinic_id,
+            ConversationalRuleProposal.clinic_id == clinic_id,
             ConversationalRuleProposal.client_request_id == str(payload.client_request_id),
         ))
         if existing and existing.request_signature == signature:
@@ -174,7 +175,7 @@ async def approve_proposal(proposal_id: UUID, _payload: EmptyRequest,
                            db: AsyncSession = Depends(get_db)) -> dict:
     proposal = await _owned_proposal(db, user.clinic_id, proposal_id, lock=True)
     if proposal.status == "approved":
-        approved = await _proposal_rule(db, proposal.id)
+        approved = await _proposal_rule(db, proposal_id)
         if approved:
             return _version_out(*approved)
         raise HTTPException(409, "Regula aprobată nu a fost găsită")
@@ -201,7 +202,7 @@ async def approve_proposal(proposal_id: UUID, _payload: EmptyRequest,
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        approved = await _proposal_rule(db, proposal.id)
+        approved = await _proposal_rule(db, proposal_id)
         if approved:
             return _version_out(*approved)
         raise HTTPException(409, "Aprobarea s-a schimbat simultan")

@@ -431,3 +431,56 @@ async def test_material_automation_retries_failed_action_without_duplicate_task(
     assert retried[0]["status"] == "succeeded" and retried[0]["attempt_count"] == 2
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(CollabTask)) == 1
+
+
+@pytest.mark.asyncio
+async def test_proposal_retry_recovers_after_unique_constraint_rollback(env, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    client, _ = env
+    manager = await register(client)
+    request_id = str(uuid4())
+    original = await propose(client, manager["auth"], request_id)
+    assert original.status_code == 201
+    scalar = AsyncSession.scalar
+    missed_lookup = False
+
+    async def lookup_before_competing_commit(db, statement, *args, **kwargs):
+        nonlocal missed_lookup
+        if not missed_lookup and statement.column_descriptions[0].get("entity") is ConversationalRuleProposal:
+            missed_lookup = True
+            return None
+        return await scalar(db, statement, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "scalar", lookup_before_competing_commit)
+    retry = await propose(client, manager["auth"], request_id)
+    assert missed_lookup
+    assert retry.status_code == 200 and retry.json() == original.json()
+
+
+@pytest.mark.asyncio
+async def test_approval_retry_recovers_after_unique_constraint_rollback(env, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    client, _ = env
+    manager = await register(client)
+    proposal = (await propose(client, manager["auth"])).json()
+    path = f"/api/conversational-rules/proposals/{proposal['id']}/approve"
+    original = await client.post(path, headers=manager["auth"], json={})
+    assert original.status_code == 200
+    scalar = AsyncSession.scalar
+    stale_lookup = False
+
+    async def lookup_before_competing_commit(db, statement, *args, **kwargs):
+        nonlocal stale_lookup
+        row = await scalar(db, statement, *args, **kwargs)
+        if isinstance(row, ConversationalRuleProposal) and not stale_lookup:
+            stale_lookup = True
+            set_committed_value(row, "status", "draft")
+        return row
+
+    monkeypatch.setattr(AsyncSession, "scalar", lookup_before_competing_commit)
+    retry = await client.post(path, headers=manager["auth"], json={})
+    assert stale_lookup
+    assert retry.status_code == 200 and retry.json() == original.json()
