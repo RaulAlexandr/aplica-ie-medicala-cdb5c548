@@ -94,6 +94,8 @@ async def test_estimate_routes_require_manager_and_materials_are_labeled_t18(est
     client, _, ids = estimate_env
     denied = await client.get("/api/estimates/durations", headers=token(ids, "reception"))
     assert denied.status_code == 403
+    doctor_denied = await client.get("/api/estimates/durations", headers=token(ids, "doctor"))
+    assert doctor_denied.status_code == 403
     response = await client.get("/api/estimates/durations", headers=token(ids, "manager"))
     assert response.status_code == 200
     assert response.json()["cohorts"] == []
@@ -152,6 +154,19 @@ async def test_duration_cohort_excludes_manual_and_pauses_and_delay_uses_first_r
                         started_at=appointment.starts_at + timedelta(minutes=1),
                         ended_at=appointment.starts_at + timedelta(minutes=1, seconds=50), duration_seconds=50),
                 ])
+        cancelled = Appointment(clinic_id=ids["clinic"], patient_id=ids["patient"],
+            doctor_id=ids["doctor"], room_id=ids["room"], starts_at=scheduled + timedelta(days=2, hours=1),
+            duration_minutes=30, status="cancelled", appointment_type="T30")
+        session.add(cancelled)
+        await session.flush()
+        cancelled_procedure = PerformedProcedure(clinic_id=ids["clinic"], appointment_id=cancelled.id,
+            patient_id=ids["patient"], procedure_catalog_id=ids["service"], executed_by_id=ids["doctor"],
+            procedure_code="T30", procedure_name="Test service", procedure_base_price=100,
+            procedure_default_duration=5, status="completed")
+        session.add(cancelled_procedure)
+        await session.flush()
+        session.add(ProcedureExecutionSegment(performed_procedure_id=cancelled_procedure.id, segment_type="run",
+            started_at=cancelled.starts_at, ended_at=cancelled.starts_at + timedelta(seconds=50), duration_seconds=50))
         await session.commit()
     headers = token(ids, "manager")
     selects = []
@@ -173,6 +188,35 @@ async def test_duration_cohort_excludes_manual_and_pauses_and_delay_uses_first_r
     assert delay.json()["n"] == 3
     assert delay.json()["estimate"] == 120
     assert "nu este întârzierea sosirii" in delay.json()["definition"]
+
+
+@pytest.mark.asyncio
+async def test_duration_excludes_procedure_with_open_run_segment(estimate_env):
+    client, sessions, ids = estimate_env
+    scheduled = datetime(2026, 11, 20, 8, tzinfo=UTC)
+    async with sessions() as session:
+        appointment = Appointment(clinic_id=ids["clinic"], patient_id=ids["patient"],
+            doctor_id=ids["doctor"], room_id=ids["room"], starts_at=scheduled,
+            duration_minutes=30, status="completed", appointment_type="T30")
+        session.add(appointment)
+        await session.flush()
+        procedure = PerformedProcedure(clinic_id=ids["clinic"], appointment_id=appointment.id,
+            patient_id=ids["patient"], procedure_catalog_id=ids["service"], executed_by_id=ids["doctor"],
+            procedure_code="T30", procedure_name="Test service", procedure_base_price=100,
+            procedure_default_duration=5, status="completed")
+        session.add(procedure)
+        await session.flush()
+        session.add_all([
+            ProcedureExecutionSegment(performed_procedure_id=procedure.id, segment_type="run",
+                started_at=scheduled, ended_at=scheduled + timedelta(seconds=120), duration_seconds=120),
+            ProcedureExecutionSegment(performed_procedure_id=procedure.id, segment_type="run",
+                started_at=scheduled + timedelta(minutes=3), ended_at=None, duration_seconds=None),
+        ])
+        await session.commit()
+    response = await client.get("/api/estimates/durations?from_date=2026-11-20&to_date=2026-11-20",
+                                headers=token(ids, "manager"))
+    assert response.status_code == 200
+    assert response.json()["cohorts"] == []
 
 
 @pytest.mark.asyncio

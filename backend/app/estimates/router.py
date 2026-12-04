@@ -63,7 +63,7 @@ async def _samples(db, clinic_id, lower, upper, doctor_id, room_id):
     rows = (await db.execute(query.order_by(Appointment.starts_at, PerformedProcedure.id))).all()
     ids = [procedure.id for procedure, _ in rows]
     segments = (await db.scalars(select(ProcedureExecutionSegment).where(
-        ProcedureExecutionSegment.performed_procedure_id.in_(ids), ProcedureExecutionSegment.ended_at.is_not(None),
+        ProcedureExecutionSegment.performed_procedure_id.in_(ids),
     ).order_by(ProcedureExecutionSegment.started_at, ProcedureExecutionSegment.id))).all() if ids else []
     grouped: dict[UUID, list[ProcedureExecutionSegment]] = {}
     for segment in segments:
