@@ -58,8 +58,10 @@ function Auth({ onDone }: { onDone: () => void }) {
   return <main className="auth"><form className="card" onSubmit={submit}><p className="eyebrow">DENTACARE</p><h1>{registerMode ? 'Creează clinica' : 'Bine ai revenit'}</h1>{registerMode && <><label>Numele clinicii<input required value={form.clinic_name} onChange={e => setForm({ ...form, clinic_name: e.target.value })} /></label><label>Numele tău<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label></>}<label>Email<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label><label>Parolă<input type="password" minLength={12} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></label>{error !== null && <ErrorState error={error} />}<button disabled={busy}>{busy ? 'Se procesează…' : registerMode ? 'Creează clinica' : 'Autentificare'}</button><button type="button" className="link" onClick={() => { setRegisterMode(!registerMode); setError(null); }}>{registerMode ? 'Ai deja un cont?' : 'Înregistrează o clinică nouă'}</button></form></main>;
 }
 
-function Layout({ user, children, onLogout }: { user: User; children: ReactNode; onLogout: () => Promise<void> }) {
+export function Layout({ user, children, onLogout }: { user: User; children: ReactNode; onLogout: () => Promise<void> }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const { key } = useLocation();
+  useEffect(() => setMobileNavOpen(false), [key]);
   return <div className="shell">
     <aside>
       <p className="eyebrow">DENTACARE</p>
