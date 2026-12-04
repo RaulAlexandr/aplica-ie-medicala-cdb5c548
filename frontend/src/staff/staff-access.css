@@ -1,0 +1,33 @@
+.staff-access-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  margin-bottom: 18px;
+}
+
+.staff-access-grid .card {
+  margin-bottom: 0;
+}
+
+.staff-access h3 {
+  margin: 0 0 8px;
+}
+
+.staff-access-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+}
+
+.staff-access-row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1c716a;
+}
+
+.staff-access-row p {
+  margin: 0 0 8px 28px;
+}
