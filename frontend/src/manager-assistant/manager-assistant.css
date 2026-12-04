@@ -5,7 +5,7 @@
 .manager-assistant input, .manager-assistant select { box-sizing: border-box; width: 100%; min-width: 0; }
 .manager-assistant-value { font-size: 1.4rem; font-weight: 700; overflow-wrap: anywhere; }
 .manager-assistant-value span { font-size: 1rem; font-weight: 400; }
-.manager-assistant-answer p { overflow-wrap: anywhere; }
+.manager-assistant-answer p, .manager-assistant-answer li { overflow-wrap: anywhere; }
 .manager-assistant-error { color: #a21d28; }
 .manager-assistant-clarification { padding: 1rem; border-left: 4px solid #b7791f; }
 @media (max-width: 600px) { .manager-assistant-period { grid-template-columns: 1fr; } .manager-assistant-form, .manager-assistant-answer { padding: 1rem; } }

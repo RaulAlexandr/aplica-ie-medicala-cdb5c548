@@ -39,7 +39,7 @@ def _interpret(question: str) -> QuestionIntentResult | None:
     try:
         raw = get_ai_provider().interpret_question(QuestionRequest(question=question))
         return QuestionIntentResult.model_validate(raw.model_dump(warnings=False))
-    except Exception:
+    except Exception:  # noqa: BLE001
         logger.warning("manager_assistant.provider_failed")  # no traceback: it may echo the question
         return None
 
