@@ -129,6 +129,9 @@ describe('patient clinical record integration', () => {
     expect(renderer.root.findAllByType(TreatmentPlansPanel)).toHaveLength(1);
     expect(renderer.root.findAllByType(PeriodontalSection)).toHaveLength(1);
     expect(renderer.root.findAllByType(DocumentsPanel)).toHaveLength(1);
+    const headings = renderer.root.findAll(node => node.type === 'h2').map(node => node.children.join(''));
+    expect(headings).toEqual(expect.arrayContaining(['Fișă medicală', 'Alerte clinice', 'Proceduri și vizite', 'Planuri de tratament',
+      'Documente și imagini', 'Evaluare parodontală', 'Odontogramă clinică', 'Înregistrări clinice', 'Cronologie', 'Propunere de consemnare clinică']));
     for (const panel of [TreatmentPlansPanel, PeriodontalSection, DocumentsPanel]) {
       expect(renderer.root.findByType(panel).props.timezone).toBe('America/Los_Angeles');
     }
