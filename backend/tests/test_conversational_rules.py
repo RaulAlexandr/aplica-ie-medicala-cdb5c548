@@ -1,6 +1,6 @@
 """T29 conversational proposal, forecast, approval and isolation contracts."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -335,6 +335,62 @@ async def material_deficit(env, monkeypatch):
     appointment = await add_appointment(client, manager)
     await add_plan_item(sessions, manager, procedure, appointment)
     return client, sessions, manager["auth"], now, stock["item_id"]
+
+
+@pytest.mark.asyncio
+async def test_t25_editor_and_saved_rule_simulation_keep_the_event_response_contract(material_deficit):
+    client, sessions, auth, _, item_id = material_deficit
+    proposal = (await propose(client, auth)).json()
+    path = f"/api/conversational-rules/proposals/{proposal['id']}"
+    preview = (await client.post(path + "/simulate", headers=auth, json={})).json()
+    rule = (await client.post(path + "/approve", headers=auth, json={})).json()
+    unsaved = await client.post("/api/automations/simulate", headers=auth, json={
+        **proposal["definition"], "days": 30,
+    })
+    saved = await client.post(f"/api/automations/{rule['id']}/simulate", headers=auth, json={"days": 30})
+    assert unsaved.status_code == saved.status_code == 200
+    assert unsaved.json() == saved.json()
+    result = saved.json()
+    assert result["days"] == preview["horizon_days"] == 7
+    assert result["matches"] == preview["matches"] == 1
+    assert result["events"][0]["event_id"] == f"{item_id}:2026-12-01"
+    assert result["events"][0]["title"] == preview["items"][0]["title"]
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AutomationExecution)) == 0
+        assert await db.scalar(select(func.count()).select_from(CollabTask)) == 0
+
+
+@pytest.mark.asyncio
+async def test_material_rule_waits_for_explicit_activation_and_configured_start(material_deficit, monkeypatch):
+    from app.automations import service as automation_service
+
+    client, sessions, auth, now, _ = material_deficit
+    proposal = (await propose(client, auth)).json()
+    path = f"/api/conversational-rules/proposals/{proposal['id']}"
+    evaluate = "/api/automations/evaluate"
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 0
+    rule = (await client.post(path + "/approve", headers=auth, json={})).json()
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 0
+    rule_path = f"/api/automations/{rule['id']}"
+    start = now + timedelta(hours=1)
+    activated = await client.post(rule_path + "/activate", headers=auth, json={"start_at": start.isoformat()})
+    assert activated.status_code == 200
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 0
+    monkeypatch.setattr(automation_service, "utcnow", lambda: start)
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 1
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 0
+    runs = (await client.get(rule_path + "/executions", headers=auth)).json()
+    assert len(runs) == 1 and runs[0]["status"] == "pending_approval"
+    assert (await client.post(rule_path + "/stop", headers=auth)).json()["active"] is False
+    assert (await client.post(evaluate, headers=auth)).json()["created"] == 0
+    stopped = (await client.get(rule_path + "/executions", headers=auth)).json()
+    assert len(stopped) == 1 and stopped[0]["status"] == "stopped"
+    decision = await client.post(
+        f"/api/automations/executions/{runs[0]['id']}/decision", headers=auth, json={"decision": "approve"},
+    )
+    assert decision.status_code == 409
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(CollabTask)) == 0
 
 
 @pytest.mark.asyncio

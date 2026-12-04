@@ -284,6 +284,8 @@ async def evaluate(db: AsyncSession, clinic_id: UUID, actor_id: UUID) -> dict:
                                  .order_by(AutomationRuleVersion.rule_id))).all()
     created = 0
     for version in versions:
+        if version.trigger == MATERIALS_HORIZON_REVIEW and version.start_at and now < version.start_at:
+            continue
         cursor = version.cursor_at or version.start_at or utcnow()
         assignee = await resolve_assignee(db, clinic_id, version.action)
         retryable = (await db.scalars(select(AutomationExecution).where(AutomationExecution.version_id == version.id, AutomationExecution.clinic_id == clinic_id,
@@ -323,6 +325,16 @@ async def evaluate(db: AsyncSession, clinic_id: UUID, actor_id: UUID) -> dict:
     return {"created": created, "active_rules": len(versions)}
 
 
+def _simulation_match(source: dict, action: dict, conditions: list[dict]) -> dict:
+    return {
+        "event_id": source["event_id"],
+        "event_type": source["event_type"],
+        "occurred_at": source["occurred_at"].isoformat(),
+        "title": _render_title(action["title_template"], source["data"]),
+        "conditions": conditions,
+    }
+
+
 async def simulate(db: AsyncSession, clinic_id: UUID, trigger: str, conditions: list[dict], action: dict, days: int) -> dict:
     now = utcnow()
     sources = await fetch_events(db, clinic_id, trigger, now - timedelta(days=days), now)
@@ -330,8 +342,7 @@ async def simulate(db: AsyncSession, clinic_id: UUID, trigger: str, conditions: 
     for source in sources:
         results = condition_results(conditions, source["data"])
         if all(item["matched"] for item in results):
-            matches.append({"event_id": source["event_id"], "event_type": source["event_type"], "occurred_at": source["occurred_at"].isoformat(),
-                           "title": _render_title(action["title_template"], source["data"]), "conditions": results})
+            matches.append(_simulation_match(source, action, results))
     return {"matches": len(matches), "events": matches[:200], "days": days}
 
 
@@ -341,13 +352,16 @@ async def simulate_material_horizon(db: AsyncSession, clinic_id: UUID, actor_id:
     now = utcnow()
     start_day, end_day, events = await fetch_material_horizon_events(
         db, clinic_id, actor_id, horizon_days, now)
+    visible_events = events[:200]
     return {
         "mode": "simulated",
         "trigger": MATERIALS_HORIZON_REVIEW,
+        "days": horizon_days,
+        "events": [_simulation_match(source, action, []) for source in visible_events],
         "horizon_days": horizon_days,
         "from_date": start_day.isoformat(),
         "to_date": end_day.isoformat(),
         "matches": len(events),
         "items": [{**source["data"], "title": _render_title(action["title_template"], source["data"])}
-                  for source in events[:200]],
+                  for source in visible_events],
     }
