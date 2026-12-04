@@ -372,7 +372,7 @@ async def test_lost_confirmation_race_returns_the_existing_draft(ai_client, monk
     from app.ai_entry import router as module
 
     client, sessions = ai_client
-    headers, me, patient_id = await setup(client, "race@example.com")
+    headers, _, patient_id = await setup(client, "race@example.com")
     proposal_id = (await propose(client, headers, patient_id)).json()["id"]
     original = module._validate_refs
 
