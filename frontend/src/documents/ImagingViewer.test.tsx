@@ -76,3 +76,14 @@ describe('STL viewer', () => {
     expect(renderer.root.findAllByProps({ 'aria-label': 'Vizualizator DICOM' }).length).toBeGreaterThan(0);
   });
 });
+
+it('labels the 3D and DICOM technical controls in Romanian', async () => {
+  vi.spyOn(documentsApi, 'fetchDocumentContent').mockResolvedValue(blobOf(new Uint8Array(12)));
+  const dicom = text((await render(<DicomViewer document={doc('application/dicom', dicomMeta())} />)).root);
+  expect(dicom).toContain('Sintaxă de transfer');
+  expect(dicom).toContain('UID sintaxă de transfer');
+  expect(dicom).not.toContain('Transfer syntax');
+  const stl = text((await render(<StlViewer document={doc('model/stl', null)} />)).root);
+  expect(stl).toContain('Cadru de sârmă');
+  expect(stl).not.toContain('Wireframe');
+});

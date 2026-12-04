@@ -120,7 +120,7 @@ export default function StlViewer({ document }: { document: ClinicalDocument }) 
 
   return <div className="img-viewer" aria-label="Vizualizator STL">
     <div className="img-toolbar" role="toolbar" aria-label="Instrumente 3D">
-      <button type="button" className="secondary" aria-pressed={wireframe} disabled={state !== 'ready'} onClick={toggleWireframe}>Wireframe</button>
+      <button type="button" className="secondary" aria-pressed={wireframe} disabled={state !== 'ready'} onClick={toggleWireframe}>Cadru de sârmă</button>
       <button type="button" className="secondary" aria-label="Mărește" disabled={state !== 'ready'} onClick={() => api.current?.zoom(0.85)}>+</button>
       <button type="button" className="secondary" aria-label="Micșorează" disabled={state !== 'ready'} onClick={() => api.current?.zoom(1.18)}>−</button>
       <button type="button" className="secondary" disabled={state !== 'ready'} onClick={() => api.current?.reset()}>Resetează vederea</button>
