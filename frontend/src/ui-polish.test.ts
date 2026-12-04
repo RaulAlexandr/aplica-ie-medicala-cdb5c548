@@ -37,3 +37,14 @@ it.each(['f5f7f9', 'dcece9', 'e4f1ee'])('collaboration secondary text meets AA o
  expect(contrast(foreground,background)).toBeGreaterThanOrEqual(4.5);
  expect(contrast(conversation,background)).toBeGreaterThanOrEqual(4.5);
 });
+it.each([
+ ['.og-subtitle','f5f7f9'], ['.og-kicker'], ['.og-orientation'], ['.og-arch-name'], ['.og-detail-heading h2 span'],
+ ['.og-status-field'], ['.og-text-button','fbfcfb'], ['.og-finding-meta','fbfcfb'], ['.og-empty'], ['.og-surfaces-field legend span'],
+ ['.og-help'], ['.og-history li p'], ['.og-history li small'], ['.og-history-note','f7f8f6'],
+])('odontogram text %s meets AA',(selector,background='ffffff')=>{
+ const css=readFileSync(new URL('./odontogram/odontogram.css',import.meta.url),'utf8');
+ const body=css.split('\n').find(line=>line.startsWith(`${selector} {`))!;
+ let color=body.match(/[{; ]color:([^;]+);/)![1];
+ if(color==='var(--og-muted)') color=css.match(/--og-muted:(#[a-f0-9]{6})/)![1];
+ expect(contrast(color.slice(1),background)).toBeGreaterThanOrEqual(4.5);
+});
