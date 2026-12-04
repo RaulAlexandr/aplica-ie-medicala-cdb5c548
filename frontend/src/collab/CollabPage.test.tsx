@@ -453,3 +453,16 @@ describe('T20 handovers', () => {
     await act(async () => r.unmount());
   });
 });
+
+it.each(['This local time is ambiguous', 'Această oră locală este ambiguă'])('offers task DST occurrences after %s', async message => {
+  vi.spyOn(collab, 'createTask').mockRejectedValue(new Error(message));
+  const r = await render(<CollabPage user={userWith('doctor')} />);
+  await act(async () => buttons(r, 'Sarcini')[0].props.onClick());
+  await flush();
+  const panel = r.root.findAll(node => node.type === 'section' && node.props['aria-label'] === 'Sarcină nouă')[0];
+  await act(async () => panel.findByType('form').props.onSubmit({ preventDefault() {} }));
+  await flush();
+  expect(text(panel)).toContain('Ora aleasă apare de două ori');
+  expect(panel.findAllByType('option').some(option => text(option) === 'A doua')).toBe(true);
+  await act(async () => r.unmount());
+});
