@@ -237,3 +237,131 @@ async def test_appointment_patient_is_revalidated_when_confirming(ai_client):
     assert rejected.status_code == 422
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(ClinicalNote)) == 0
+
+
+async def setup(client, email):
+    owner = await register(client, email, f"Clinic {email}")
+    headers = auth(owner["access_token"])
+    me = (await client.get("/api/auth/me", headers=headers)).json()
+    return headers, me, await patient(client, owner["access_token"])
+
+
+async def propose(client, headers, patient_id, **body):
+    return await client.post(f"/api/ai-entry/patients/{patient_id}/proposals", headers=headers,
+                             json={"source_kind": "text", "content": "note: text fictiv", **body})
+
+
+CONFIRM = {"note_type": "note", "content": "text confirmat"}
+
+
+async def note_count(sessions):
+    async with sessions() as db:
+        return await db.scalar(select(func.count()).select_from(ClinicalNote))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role,allowed", [
+    ("clinic_manager", True), ("doctor", True), ("administrator", True),
+    ("assistant", False), ("reception", False),
+])
+async def test_every_role_on_every_endpoint(ai_client, role, allowed):
+    client, sessions = ai_client
+    owner_auth, me, patient_id = await setup(client, "roles@example.com")
+    foreign = (await propose(client, owner_auth, patient_id)).json()["id"]
+    user = await add_user(sessions, me["clinic_id"], f"{role}-x@example.com", role)
+    headers = auth(create_access_token(user))
+    listed = await client.get(f"/api/ai-entry/patients/{patient_id}/proposals", headers=headers)
+    created = await propose(client, headers, patient_id)
+    assert (listed.status_code, created.status_code) == ((200, 201) if allowed else (403, 403))
+    # another author's draft: no manager/admin exception
+    for action, body in (("confirm", CONFIRM), ("discard", None)):
+        denied = await client.post(f"/api/ai-entry/proposals/{foreign}/{action}", headers=headers, json=body)
+        assert denied.status_code == (404 if allowed else 403)
+    if allowed:
+        own = created.json()["id"]
+        assert (await client.post(f"/api/ai-entry/proposals/{own}/confirm", headers=headers,
+                                  json=CONFIRM)).status_code == 200
+    assert await note_count(sessions) == (1 if allowed else 0)
+
+
+@pytest.mark.asyncio
+async def test_other_clinic_and_anonymous_cannot_touch_proposal_or_references(ai_client):
+    client, sessions = ai_client
+    owner_auth, me, patient_id = await setup(client, "clinic-a@example.com")
+    other_auth, _, other_patient = await setup(client, "clinic-b@example.com")
+    proposal_id = (await propose(client, owner_auth, patient_id)).json()["id"]
+    for action, body in (("confirm", CONFIRM), ("discard", None)):
+        url = f"/api/ai-entry/proposals/{proposal_id}/{action}"
+        assert (await client.post(url, headers=other_auth, json=body)).status_code == 404
+        assert (await client.post(url, json=body)).status_code == 401
+    async with sessions() as db:
+        document = ClinicalDocument(
+            clinic_id=me["clinic_id"], patient_id=patient_id, category="document",
+            original_filename="fictiv.pdf", content_type="application/pdf", size_bytes=5, sha256="a" * 64,
+            storage_key=uuid4().hex, uploaded_by_id=me["id"], status="active",
+        )
+        db.add(document)
+        await db.commit()
+    stolen = await propose(client, other_auth, other_patient, source_kind="document", document_id=str(document.id))
+    assert stolen.status_code == 404
+    mixed = await propose(client, owner_auth, patient_id, document_id=str(document.id))
+    assert mixed.status_code == 422
+    missing = await propose(client, owner_auth, patient_id, source_kind="document")
+    assert missing.status_code == 422
+    no_excerpt = await propose(client, owner_auth, patient_id, source_kind="document",
+                               document_id=str(document.id), content="")
+    assert no_excerpt.status_code == 422
+    assert await note_count(sessions) == 0
+
+
+@pytest.mark.asyncio
+async def test_proposal_states_discard_and_confirm_are_final_and_have_no_clinical_effect_before_confirm(ai_client):
+    client, sessions = ai_client
+    headers, _, patient_id = await setup(client, "states@example.com")
+    first = (await propose(client, headers, patient_id)).json()["id"]
+    assert await note_count(sessions) == 0
+    for _ in range(2):
+        discarded = await client.post(f"/api/ai-entry/proposals/{first}/discard", headers=headers)
+        assert discarded.status_code == 200 and discarded.json()["status"] == "discarded"
+    assert (await client.post(f"/api/ai-entry/proposals/{first}/confirm", headers=headers,
+                              json=CONFIRM)).status_code == 409
+    assert await note_count(sessions) == 0
+    second = (await propose(client, headers, patient_id)).json()["id"]
+    for bad in ({"note_type": "note", "content": "  "}, {"note_type": "x", "content": "a"},
+                {**CONFIRM, "status": "finalized"}, None):
+        assert (await client.post(f"/api/ai-entry/proposals/{second}/confirm", headers=headers,
+                                  json=bad)).status_code == 422
+    note = (await client.post(f"/api/ai-entry/proposals/{second}/confirm", headers=headers, json=CONFIRM)).json()
+    assert (await client.post(f"/api/ai-entry/proposals/{second}/discard", headers=headers)).status_code == 409
+    # history is kept through the normal T05 lifecycle
+    finalized = await client.post(f"/api/clinical-notes/{note['note_id']}/finalize", headers=headers, json={})
+    assert finalized.status_code == 200, finalized.text
+    repeated = await client.post(f"/api/ai-entry/proposals/{second}/confirm", headers=headers,
+                                 json={"note_type": "note", "content": "suprascriere"})
+    assert repeated.json()["note"]["status"] == "finalized"
+    assert repeated.json()["note"]["content"] == CONFIRM["content"]
+    listed = (await client.get(f"/api/ai-entry/patients/{patient_id}/proposals", headers=headers)).json()
+    assert {row["status"] for row in listed} == {"discarded", "confirmed"}
+    assert await note_count(sessions) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("result", [
+    None,
+    {"mode": "real", "source": {"kind": "text"}, "proposal": {"note_type": "note", "content": "x"}},
+    {"source": {"kind": "text"}, "proposal": {"note_type": "prescription", "content": "x"}},
+    {"source": {"kind": "text"}, "proposal": {"note_type": "note", "content": "x", "clinic_id": "x"}},
+    {"source": {"kind": "text"}, "proposal": {"note_type": "note", "content": "x" * 5001}},
+])
+async def test_malformed_provider_output_is_rejected(ai_client, monkeypatch, result):
+    client, sessions = ai_client
+    headers, _, patient_id = await setup(client, "malformed@example.com")
+
+    class Provider:
+        def propose_clinical_entry(self, _request):
+            return result
+
+    monkeypatch.setattr("app.ai_entry.router.get_ai_provider", Provider)
+    assert (await propose(client, headers, patient_id)).status_code == 503
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(AIEntryProposal)) == 0
