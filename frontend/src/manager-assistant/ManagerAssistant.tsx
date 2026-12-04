@@ -1,10 +1,39 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { apiErrorMessage, ClinicLocation, Doctor, listDoctors, listLocations, listRooms, Room } from '../api/client';
 import { getReportRecords, ReportRecords } from '../reports/api';
+import { KIND_LABELS, METHOD_LABELS } from '../finance/api';
+import { formatClinicDateTime } from '../finance/PatientAccountPanel';
+import { eventTypeLabel, statusLabel } from '../uiLabels';
 import { askManagerAssistant, ManagerAnswer, managerIndicators } from './api';
 import './manager-assistant.css';
 
 const isoToday = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+
+const EMPTY = 'Nicio valoare în perioadă';
+// T24 record entities/statuses that the shared label maps do not cover.
+const LOCAL_LABELS: Record<string, string> = {
+  working_hours: 'Program de lucru', patient_financial_entry: 'Înregistrare financiară', treatment_plan_item: 'Item de tratament',
+  inventory_movement: 'Mișcare de stoc', active: 'activ', unknown: 'necunoscut',
+};
+const kindLabel = (kind: string) => (KIND_LABELS as Record<string, string>)[kind] ?? LOCAL_LABELS[kind];
+const recordStatus = (status: string) => kindLabel(status) ?? statusLabel(status);
+const recordEntity = (entity: string) => LOCAL_LABELS[entity] ?? eventTypeLabel(entity);
+type Row = Record<string, unknown>;
+
+// Readable lines for a composite T24 value; [] = empty in the period, null = scalar.
+function valueLines(indicator: string, value: unknown): string[] | null {
+  if (Array.isArray(value)) return (value as Row[]).map(group => `${group.item_name} · ${group.source_type === 't18' ? 'Manoperă (T18)' : 'Consum direct (Stocuri)'} · ${group.quantity} ${group.unit}`
+    + (group.source_type === 't18' ? ` · Estimat ${group.estimated_quantity ?? '0.000'} · Real ${group.actual_quantity}` : ''));
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Row;
+  if (indicator === 'room_occupancy') return [`Ocupare: ${row.occupancy_percent} %`, `Minute programate: ${row.scheduled_minutes}`, `Minute disponibile: ${row.available_minutes}`];
+  if (indicator === 'financial_reversals') return row.count ? [`${row.count} stornări, total ${row.amount} RON`,
+    ...Object.entries(row.by_reversed_kind as Row).map(([kind, amount]) => `${kindLabel(kind) ?? kind}: ${amount} RON`)] : [];
+  if (indicator === 'treatment_items_uncontinued') return row.count ? [`${row.count} itemi`, `Vechime (zile): ${(row.ages_days as number[]).join(', ')}`] : [];
+  if (indicator === 'receipts_net_by_method') return Object.entries(row).map(([method, amount]) => `${(METHOD_LABELS as Record<string, string>)[method] ?? method}: ${amount} RON`);
+  // shortcut: unknown composite shapes fall back to key: value lines, add a case when T24 adds a new composite indicator
+  return Object.entries(row).map(([key, item]) => `${key}: ${String(item)}`);
+}
 
 export function ManagerAssistant() {
   const [indicator, setIndicator] = useState<(typeof managerIndicators)[number][0]>('appointments_total');
@@ -90,9 +119,14 @@ export function ManagerAssistant() {
     {answer?.clarification && <p className="manager-assistant-clarification" role="status">{answer.clarification}</p>}
     {answer?.report && <article className="manager-assistant-answer" aria-live="polite">
       <h2>{answeredLabel}</h2>
-      <p className="manager-assistant-value">{answer.report.value && typeof answer.report.value === 'object' && 'status' in answer.report.value && answer.report.value.status === 'undefined'
-        ? 'Nedefinit' : answer.report.value && typeof answer.report.value === 'object'
-          ? JSON.stringify(answer.report.value) : String(answer.report.value)} <span>{answer.report.unit}</span></p>
+      {(() => {
+        const { value, unit } = answer.report;
+        if (value === null || (typeof value === 'object' && 'status' in value && value.status === 'undefined')) return <p className="manager-assistant-value">Nedefinit</p>;
+        const lines = valueLines(answer.report.indicator, value);
+        if (lines === null) return <p className="manager-assistant-value">{String(value)} <span>{unit}</span></p>;
+        if (lines.length === 0) return <p className="manager-assistant-value">{EMPTY}</p>;
+        return <ul className="manager-assistant-lines" aria-label={`Valoare ${answeredLabel}`}>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>;
+      })()}
       {answer.report.undefined_reason && <p>{answer.report.undefined_reason}</p>}
       <p>{answer.report.definition}</p>
       <p>Perioada aplicată: {answer.report.period.from} – {answer.report.period.to} ({answer.report.period.timezone}).</p>
@@ -104,7 +138,7 @@ export function ManagerAssistant() {
         <p>Înregistrări afișate: {`${records.records.length} din ${records.total}`}.</p>
         <ul aria-label="Înregistrări T24">
           {records.records.map(record => <li key={`${record.entity}:${record.id}:${record.date}`}>
-            {[record.date, record.item_name ?? record.entity, record.patient_name, record.status, record.amount, record.unit].filter(Boolean).join(' · ')}
+            {[formatClinicDateTime(record.date, answer.report!.period.timezone), record.item_name ?? recordEntity(record.entity), record.patient_name, recordStatus(record.status), record.amount, record.unit].filter(Boolean).join(' · ')}
           </li>)}
         </ul>
       </>}
