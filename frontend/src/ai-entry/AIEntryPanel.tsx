@@ -6,8 +6,10 @@ import { confirmAiEntryProposal, createAiEntryProposal, discardAiEntryProposal, 
 
 const noteTypes = ['note', 'finding', 'alert', 'diagnosis', 'treatment_plan'] as const;
 const labels: Record<typeof noteTypes[number], string> = {
-  note: 'Clinical note', finding: 'Finding', alert: 'Alert', diagnosis: 'Diagnosis', treatment_plan: 'Treatment plan',
+  note: 'Notă clinică', finding: 'Constatare', alert: 'Alertă', diagnosis: 'Diagnostic', treatment_plan: 'Plan de tratament',
 };
+const kindLabels = { text: 'Text', dictation: 'Transcript demonstrativ', document: 'Document' };
+const statusLabels = { proposed: 'De verificat', confirmed: 'Confirmată', discarded: 'Respinsă' };
 
 export function AIEntryPanel({ patientId, appointmentId, user }: {
   patientId: string; appointmentId?: string; user: User;
@@ -49,45 +51,45 @@ export function AIEntryPanel({ patientId, appointmentId, user }: {
   const discard = useMutation({ mutationFn: () => discardAiEntryProposal(active!.id), onSuccess: refresh });
   if (!allowed) return null;
   const activeDocuments = docs.data?.filter(document => document.status === 'active') ?? [];
-  return <section className="card clinical-record-section" aria-label="Simulated AI clinical entry">
-    <div className="detail-heading"><div><p className="eyebrow">SIMULATED, CLINICIAN CONTROLLED</p><h2>Clinical entry proposal</h2></div></div>
-    <p className="muted">The simulator does not transcribe audio, read files, or use an external AI service. It only echoes a clinician supplied text/transcript/excerpt; review and edit before creating a T05 draft.</p>
+  return <section className="card clinical-record-section" aria-label="Introducere clinică asistată (simulată)">
+    <div className="detail-heading"><div><p className="eyebrow">MOD SIMULAT, VERIFICAT DE CLINICIAN</p><h2>Propunere de consemnare clinică</h2></div></div>
+    <p className="muted">Mod simulat: nu transcrie audio, nu citește fișiere și nu folosește un serviciu AI extern. Doar reia textul introdus de dumneavoastră; verificați și editați înainte de a crea ciorna.</p>
     <div className="clinical-filters">
-      <label>Source<select value={sourceKind} onChange={event => setSourceKind(event.target.value as AiEntrySource['kind'])}>
-        <option value="text">Text entered by clinician</option><option value="dictation">Demonstration transcript (manual)</option><option value="document">T11 document (manual excerpt)</option>
+      <label>Sursa<select value={sourceKind} onChange={event => setSourceKind(event.target.value as AiEntrySource['kind'])}>
+        <option value="text">Text introdus de clinician</option><option value="dictation">Transcript demonstrativ (manual)</option><option value="document">Document din fișă (extras manual)</option>
       </select></label>
-      {sourceKind === 'document' && <label>T11 document<select value={documentId} onChange={event => setDocumentId(event.target.value)}>
-        <option value="">Choose active document</option>{activeDocuments.map(document => <option key={document.id} value={document.id}>{document.original_filename}</option>)}
+      {sourceKind === 'document' && <label>Document<select value={documentId} onChange={event => setDocumentId(event.target.value)}>
+        <option value="">Alegeți un document activ</option>{activeDocuments.map(document => <option key={document.id} value={document.id}>{document.original_filename}</option>)}
       </select></label>}
-      <label>Draft type<select value={noteType} onChange={event => setNoteType(event.target.value as typeof noteType)}>{noteTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
+      <label>Tipul ciornei<select value={noteType} onChange={event => setNoteType(event.target.value as typeof noteType)}>{noteTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
     </div>
-    {sourceKind === 'document' && <p className="muted">Open the original in the Documents section. The excerpt here is typed by you; no document text is extracted.</p>}
-    {sourceKind === 'document' && docs.isLoading && <p className="muted">Loading T11 documents…</p>}
-    {sourceKind === 'document' && !docs.isLoading && !docs.isError && activeDocuments.length === 0 && <p className="muted">No active T11 documents are available for this patient.</p>}
-    <label>Text, demonstration transcript, or manually supplied excerpt<textarea value={inputText} maxLength={5000} onChange={event => setInputText(event.target.value)} /></label>
-    <button disabled={create.isPending || !inputText.trim() || (sourceKind === 'document' && !documentId)} onClick={() => create.mutate()}>{create.isPending ? 'Preparing proposal…' : 'Prepare simulated proposal'}</button>
+    {sourceKind === 'document' && <p className="muted">Deschideți originalul din secțiunea de documente. Extrasul este scris de dumneavoastră; nu se extrage text din document.</p>}
+    {sourceKind === 'document' && docs.isLoading && <p className="muted">Se încarcă documentele…</p>}
+    {sourceKind === 'document' && !docs.isLoading && !docs.isError && activeDocuments.length === 0 && <p className="muted">Pacientul nu are documente active.</p>}
+    <label>Text, transcript demonstrativ sau extras scris manual<textarea value={inputText} maxLength={4984} onChange={event => setInputText(event.target.value)} /></label>
+    <button disabled={create.isPending || !inputText.trim() || (sourceKind === 'document' && !documentId)} onClick={() => create.mutate()}>{create.isPending ? 'Se pregătește propunerea…' : 'Pregătește propunerea simulată'}</button>
     {create.isError && <p className="error" role="alert">{apiErrorMessage(create.error)}</p>}
     {docs.isError && sourceKind === 'document' && <p className="error" role="alert">{apiErrorMessage(docs.error)}</p>}
     {proposals.isError && <p className="error" role="alert">{apiErrorMessage(proposals.error)}</p>}
-    {proposals.isLoading && <p className="muted">Loading your proposals…</p>}
-    {!proposals.isLoading && !proposals.isError && proposals.data?.length === 0 && <p className="muted">No saved proposals yet.</p>}
-    {(proposals.data?.length ?? 0) > 0 && <label>Saved proposals<select value={active?.id ?? ''} onChange={event => {
+    {proposals.isLoading && <p className="muted">Se încarcă propunerile…</p>}
+    {!proposals.isLoading && !proposals.isError && proposals.data?.length === 0 && <p className="muted">Nu există încă propuneri salvate.</p>}
+    {(proposals.data?.length ?? 0) > 0 && <label>Propuneri salvate<select value={active?.id ?? ''} onChange={event => {
       const selected = proposals.data?.find(item => item.id === event.target.value);
       setActiveId(event.target.value); setEditedContent(selected?.content ?? ''); setEditedType(selected?.note_type as typeof noteTypes[number] ?? 'note');
-    }}>{proposals.data?.map(item => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString()} · {item.status} · {item.source.kind}</option>)}</select></label>}
+    }}>{proposals.data?.map(item => <option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString('ro-RO')} · {statusLabels[item.status]} · {kindLabels[item.source.kind]}</option>)}</select></label>}
     {active && <article className="clinical-list-item" data-testid="ai-entry-proposal">
-      <p className="muted">Source: {active.source.kind}{active.source.document_id ? ` · document ${active.source.document_id}` : ''} · fingerprint {active.source.fingerprint.slice(0, 12)} · author {active.author_id}</p>
-      <p className="clinical-note-text">Clinician supplied source: {active.source.content}</p>
+      <p className="muted">Sursa: {kindLabels[active.source.kind]}{active.source.document_id ? ` · document ${active.source.document_id}` : ''} · amprentă {active.source.fingerprint.slice(0, 12)} · autor {active.author_id}</p>
+      <p className="clinical-note-text">Sursa introdusă de clinician: {active.source.content}</p>
       {active.status === 'proposed' ? <>
-        <label>Proposed note type<select value={editedType} onChange={event => setEditedType(event.target.value as typeof editedType)}>{noteTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
-        <label>Review and edit proposal<textarea value={editedContent} maxLength={5000} onChange={event => setEditedContent(event.target.value)} /></label>
+        <label>Tipul propus al notei<select value={editedType} onChange={event => setEditedType(event.target.value as typeof editedType)}>{noteTypes.map(type => <option key={type} value={type}>{labels[type]}</option>)}</select></label>
+        <label>Verificați și editați propunerea<textarea value={editedContent} maxLength={5000} onChange={event => setEditedContent(event.target.value)} /></label>
         <div className="clinical-actions">
-          <button disabled={confirm.isPending || !editedContent.trim()} onClick={() => confirm.mutate()}>{confirm.isPending ? 'Creating T05 draft…' : 'Confirm and create T05 draft'}</button>
-          <button className="secondary" disabled={discard.isPending} onClick={() => discard.mutate()}>Discard proposal</button>
+          <button disabled={confirm.isPending || !editedContent.trim()} onClick={() => confirm.mutate()}>{confirm.isPending ? 'Se creează ciorna…' : 'Confirmă și creează ciorna'}</button>
+          <button className="secondary" disabled={discard.isPending} onClick={() => discard.mutate()}>Respinge propunerea</button>
         </div>
         {confirm.isError && <p className="error" role="alert">{apiErrorMessage(confirm.error)}</p>}
         {discard.isError && <p className="error" role="alert">{apiErrorMessage(discard.error)}</p>}
-      </> : active.status === 'confirmed' ? <p role="status">T05 draft created. Its normal author-only edit and finalize controls are in Clinical notes. Note ID: {active.note_id}</p> : <p role="status">Proposal discarded; no clinical note was created.</p>}
+      </> : active.status === 'confirmed' ? <p role="status">Ciornă clinică creată. O editați și o finalizați din secțiunea de note clinice (doar autorul). ID notă: {active.note_id}</p> : <p role="status">Propunere respinsă; nu s-a creat nicio notă clinică.</p>}
     </article>}
   </section>;
 }

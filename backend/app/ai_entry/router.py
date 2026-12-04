@@ -56,7 +56,7 @@ class ConfirmationInput(BaseModel):
 async def _patient(db: AsyncSession, patient_id: UUID, user: User) -> Patient:
     patient = await db.scalar(select(Patient).where(Patient.id == patient_id, Patient.clinic_id == user.clinic_id))
     if not patient:
-        raise HTTPException(404, "Patient not found or access denied")
+        raise HTTPException(404, "Pacient inexistent sau acces refuzat")
     return patient
 
 
@@ -73,10 +73,10 @@ async def _validate_refs(
             query = query.with_for_update()
         appointment = await db.scalar(query)
         if not appointment or appointment.patient_id != patient_id:
-            raise HTTPException(422, "Appointment does not belong to this patient")
+            raise HTTPException(422, "Programarea nu aparține acestui pacient")
     if source_kind == "document":
         if not document_id:
-            raise HTTPException(422, "An active T11 document is required")
+            raise HTTPException(422, "Este necesar un document activ")
         query = select(ClinicalDocument).where(
             ClinicalDocument.id == document_id,
             ClinicalDocument.clinic_id == user.clinic_id,
@@ -86,19 +86,19 @@ async def _validate_refs(
             query = query.with_for_update()
         document = await db.scalar(query)
         if not document:
-            raise HTTPException(404, "Document not found or access denied")
+            raise HTTPException(404, "Document inexistent sau acces refuzat")
         if document.status != "active":
-            raise HTTPException(409, "Document is archived")
+            raise HTTPException(409, "Documentul este arhivat")
         if document.appointment_id and document.appointment_id != appointment_id:
-            raise HTTPException(422, "Document appointment does not match")
+            raise HTTPException(422, "Documentul aparține altei programări")
         if fingerprint is not None and document.sha256 != fingerprint:
-            raise HTTPException(409, "Document source changed after proposal")
+            raise HTTPException(409, "Documentul s-a schimbat după crearea propunerii")
         return document.sha256, document
     if document_id:
-        raise HTTPException(422, "A document source is valid only for document proposals")
+        raise HTTPException(422, "Un document se poate atașa doar unei propuneri din document")
     source_fingerprint = sha256(source_text.encode()).hexdigest()
     if fingerprint is not None and fingerprint != source_fingerprint:
-        raise HTTPException(409, "Text source changed after proposal")
+        raise HTTPException(409, "Textul sursă s-a schimbat după crearea propunerii")
     return source_fingerprint, None
 
 
@@ -147,13 +147,13 @@ async def create_proposal(
     try:
         request = ClinicalEntryRequest(source=source, content=payload.content)
     except ValidationError as exc:
-        raise HTTPException(422, "Text is required for text and dictation sources") from exc
+        raise HTTPException(422, "Textul este obligatoriu pentru text și transcript") from exc
     try:
         result = ClinicalProposalResult.model_validate(get_ai_provider().propose_clinical_entry(request))
     except Exception as exc:  # provider failure is a safe request failure; no proposal is persisted
-        raise HTTPException(503, "Simulated provider unavailable") from exc
+        raise HTTPException(503, "Furnizorul simulat nu este disponibil") from exc
     if not result.proposal:
-        raise HTTPException(422, result.unsupported_reason or "Unsupported input")
+        raise HTTPException(422, result.unsupported_reason or "Intrare nesuportată")
     proposal = AIEntryProposal(
         clinic_id=user.clinic_id, patient_id=patient_id, appointment_id=payload.appointment_id,
         author_id=user.id, source_kind=payload.source_kind,
@@ -195,11 +195,11 @@ async def confirm_proposal(
         AIEntryProposal.author_id == user.id,
     ).with_for_update())
     if not proposal:
-        raise HTTPException(404, "Proposal not found or access denied")
+        raise HTTPException(404, "Propunere inexistentă sau acces refuzat")
     if proposal.status == "confirmed":
         return await _serialize(db, proposal)
     if proposal.status != "proposed":
-        raise HTTPException(409, "Discarded proposals cannot be confirmed")
+        raise HTTPException(409, "O propunere respinsă nu poate fi confirmată")
     await _validate_refs(
         db, proposal.patient_id, proposal.appointment_id, proposal.source_document_id,
         proposal.source_kind, proposal.source_fingerprint, proposal.source_text, user, lock=True,
@@ -235,7 +235,7 @@ async def confirm_proposal(
         ))
         if existing and existing.status == "confirmed":
             return await _serialize(db, existing)
-        raise HTTPException(409, "Proposal could not be confirmed") from exc
+        raise HTTPException(409, "Propunerea nu a putut fi confirmată") from exc
     await db.refresh(proposal)
     return await _serialize(db, proposal)
 
@@ -251,9 +251,9 @@ async def discard_proposal(
         AIEntryProposal.author_id == user.id,
     ).with_for_update())
     if not proposal:
-        raise HTTPException(404, "Proposal not found or access denied")
+        raise HTTPException(404, "Propunere inexistentă sau acces refuzat")
     if proposal.status == "confirmed":
-        raise HTTPException(409, "Confirmed proposals cannot be discarded")
+        raise HTTPException(409, "O propunere confirmată nu poate fi respinsă")
     if proposal.status == "proposed":
         proposal.status = "discarded"
         proposal.discarded_at = datetime.now(UTC)
