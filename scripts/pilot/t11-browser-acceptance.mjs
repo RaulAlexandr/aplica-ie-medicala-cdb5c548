@@ -69,9 +69,9 @@ async function login(account, label) {
   page.on('request', req => { if (req.method() === 'POST' && /\/api\/documents\/patients\/[^/]+$/.test(new URL(req.url()).pathname)) uploads.count += 1; });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return { context, page };
 }
 const panelOf = page => page.getByRole('region', { name: 'Documente și imagini' });
@@ -238,8 +238,8 @@ try {
   await panelOf(page).getByLabel('Fișier').setInputFiles(files.photo.path);
   await panelOf(page).getByLabel('Dinte', { exact: true }).selectOption('36');
   await panelOf(page).getByLabel('Vizită', { exact: true }).selectOption(visit.body.id);
-  await page.getByRole('link', { name: 'Patients', exact: true }).click();
-  await page.getByPlaceholder('Name, phone or email').fill(patientB.last_name);
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).click();
+  await page.getByPlaceholder('Nume, telefon sau email').fill(patientB.last_name);
   await page.getByRole('link', { name: `${patientB.first_name} ${patientB.last_name}` }).click();
   await page.getByRole('heading', { level: 1, name: `${patientB.first_name} ${patientB.last_name}` }).waitFor();
   const panelB = panelOf(page);

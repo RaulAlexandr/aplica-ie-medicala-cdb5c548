@@ -12,16 +12,17 @@ import {
   startPerformedProcedure,
   type PerformedProcedure,
 } from './api';
+import { statusLabel } from '../uiLabels';
 
 type Action = 'start' | 'pause' | 'resume' | 'complete' | 'cancel';
 const managementRoles = new Set(['clinic_manager', 'administrator']);
 const clinicalRoles = new Set(['doctor', 'clinic_manager', 'administrator']);
 
 function durationLabel(seconds: number | null) {
-  if (seconds === null) return 'No active time recorded yet';
+  if (seconds === null) return 'Încă nu s-a înregistrat timp activ';
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
-  return minutes ? `${minutes} min ${remaining} sec` : `${remaining} sec`;
+  return minutes ? `${minutes} min ${remaining} s` : `${remaining} s`;
 }
 
 /** Display-only ticking clock: server totals stay the source of truth, this only adds the open run segment. */
@@ -78,45 +79,45 @@ export function ProcedureCard({ procedure, user, timezone, isVisitClosed, onChan
   );
   const canMutate = canManage && !isVisitClosed;
   const actions: Array<{ action: Action; label: string; className?: string }> = procedure.status === 'pending'
-    ? [{ action: 'start', label: 'Start' }, { action: 'cancel', label: 'Cancel', className: 'secondary' }]
+    ? [{ action: 'start', label: 'Pornește' }, { action: 'cancel', label: 'Anulează', className: 'secondary' }]
     : procedure.status === 'running'
-      ? [{ action: 'pause', label: 'Pause' }, { action: 'complete', label: 'Complete' }, { action: 'cancel', label: 'Cancel', className: 'secondary' }]
+      ? [{ action: 'pause', label: 'Pauză' }, { action: 'complete', label: 'Finalizează' }, { action: 'cancel', label: 'Anulează', className: 'secondary' }]
       : procedure.status === 'paused'
-        ? [{ action: 'resume', label: 'Resume' }, { action: 'complete', label: 'Complete' }, { action: 'cancel', label: 'Cancel', className: 'secondary' }]
+        ? [{ action: 'resume', label: 'Reia' }, { action: 'complete', label: 'Finalizează' }, { action: 'cancel', label: 'Anulează', className: 'secondary' }]
         : [];
 
   return <article className="clinical-list-item procedure-card">
     <div className="detail-heading">
       <div>
         <h3>{procedure.procedure_code} · {procedure.procedure_name}</h3>
-        <p className="muted">{procedure.status.replace('_', ' ')} · {procedure.tooth_fdi ? `FDI ${procedure.tooth_fdi}` : 'No tooth'}{procedure.tooth_surface ? ` · ${procedure.tooth_surface}` : ''}</p>
+        <p className="muted">{statusLabel(procedure.status)} · {procedure.tooth_fdi ? `FDI ${procedure.tooth_fdi}` : 'Fără dinte'}{procedure.tooth_surface ? ` · ${procedure.tooth_surface}` : ''}</p>
       </div>
-      <strong className="clinical-status">{procedure.status.replace('_', ' ')}</strong>
+      <strong className="clinical-status">{statusLabel(procedure.status)}</strong>
     </div>
-    <p><strong>Catalog price snapshot:</strong> {procedure.procedure_base_price} {procedure.procedure_currency}</p>
-    {procedure.current_price !== null && procedure.current_price !== procedure.procedure_base_price && <p><strong>Current recorded price:</strong> {procedure.current_price} {procedure.procedure_currency}</p>}
-    <p><strong>Active time from server:</strong> {durationLabel(procedure.total_duration_seconds)}{procedure.status === 'running' ? ' · current segment is not included until stopped' : ''}</p>
-    {openRun && <p className="procedure-live-timer" role="timer" aria-label="Elapsed active time"><strong>Running now:</strong> {durationLabel(liveSeconds(procedure.total_duration_seconds, openRun.started_at, now))} (display only; the server total above is the record)</p>}
+    <p><strong>Preț din catalog la momentul înregistrării:</strong> {procedure.procedure_base_price} {procedure.procedure_currency}</p>
+    {procedure.current_price !== null && procedure.current_price !== procedure.procedure_base_price && <p><strong>Prețul curent înregistrat:</strong> {procedure.current_price} {procedure.procedure_currency}</p>}
+    <p><strong>Timp activ de la server:</strong> {durationLabel(procedure.total_duration_seconds)}{procedure.status === 'running' ? ' · segmentul curent nu este inclus până la oprire' : ''}</p>
+    {openRun && <p className="procedure-live-timer" role="timer" aria-label="Timp activ scurs"><strong>În desfășurare acum:</strong> {durationLabel(liveSeconds(procedure.total_duration_seconds, openRun.started_at, now))} (doar afișare; totalul serverului de mai sus este înregistrarea)</p>}
     {procedure.notes && <p className="clinical-note-text">{procedure.notes}</p>}
     {canMutate && actions.length > 0 && <div className="clinical-actions">
-      {actions.map(item => <button key={item.action} className={item.className ?? ''} disabled={action.isPending} onClick={() => action.mutate(item.action)}>{action.isPending ? 'Saving…' : item.label}</button>)}
+      {actions.map(item => <button key={item.action} className={item.className ?? ''} disabled={action.isPending} onClick={() => action.mutate(item.action)}>{action.isPending ? 'Se salvează…' : item.label}</button>)}
     </div>}
     {action.isError && <p className="error" role="alert">{apiErrorMessage(action.error)}</p>}
     <div className="clinical-actions clinical-history-actions">
-      <button className="secondary" onClick={() => setShowSegments(value => !value)}>{showSegments ? 'Hide timer segments' : 'Timer segments'}</button>
-      <button className="secondary" onClick={() => setShowRevisions(value => !value)}>{showRevisions ? 'Hide revisions' : 'Revisions'}</button>
+      <button className="secondary" onClick={() => setShowSegments(value => !value)}>{showSegments ? 'Ascunde segmentele cronometrului' : 'Segmente cronometru'}</button>
+      <button className="secondary" onClick={() => setShowRevisions(value => !value)}>{showRevisions ? 'Ascunde reviziile' : 'Revizii'}</button>
     </div>
-    {showSegments && <section className="clinical-history" aria-label={`Timer segments for ${procedure.procedure_name}`}>
-      {segments.isLoading && <p className="muted">Loading segments…</p>}
+    {showSegments && <section className="clinical-history" aria-label={`Segmente cronometru pentru ${procedure.procedure_name}`}>
+      {segments.isLoading && <p className="muted">Se încarcă segmentele…</p>}
       {segments.isError && <p className="error" role="alert">{apiErrorMessage(segments.error)}</p>}
-      {segments.data?.length === 0 && <p className="muted">No timer segments recorded.</p>}
-      {segments.data?.map(segment => <p key={segment.id}>{segment.segment_type === 'run' ? 'Run' : 'Pause'} · {clinicDateTime(segment.started_at, timezone)}{segment.ended_at ? ` – ${clinicDateTime(segment.ended_at, timezone)}` : ' – active'}{segment.duration_seconds !== null ? ` · ${durationLabel(segment.duration_seconds)}` : ''}</p>)}
+      {segments.data?.length === 0 && <p className="muted">Niciun segment de cronometru înregistrat.</p>}
+      {segments.data?.map(segment => <p key={segment.id}>{segment.segment_type === 'run' ? 'Lucru' : 'Pauză'} · {clinicDateTime(segment.started_at, timezone)}{segment.ended_at ? ` – ${clinicDateTime(segment.ended_at, timezone)}` : ' – activ'}{segment.duration_seconds !== null ? ` · ${durationLabel(segment.duration_seconds)}` : ''}</p>)}
     </section>}
-    {showRevisions && <section className="clinical-history" aria-label={`Revisions for ${procedure.procedure_name}`}>
-      {revisions.isLoading && <p className="muted">Loading revisions…</p>}
+    {showRevisions && <section className="clinical-history" aria-label={`Revizii pentru ${procedure.procedure_name}`}>
+      {revisions.isLoading && <p className="muted">Se încarcă reviziile…</p>}
       {revisions.isError && <p className="error" role="alert">{apiErrorMessage(revisions.error)}</p>}
-      {revisions.data?.length === 0 && <p className="muted">No revisions recorded.</p>}
-      {revisions.data?.map(revision => <p key={revision.id}>{revision.field}: {revision.previous_value ?? '—'} → {revision.new_value ?? '—'} · {revision.reason || 'No reason recorded'} · {new Date(revision.occurred_at).toLocaleString()}</p>)}
+      {revisions.data?.length === 0 && <p className="muted">Nicio revizie înregistrată.</p>}
+      {revisions.data?.map(revision => <p key={revision.id}>{revision.field}: {revision.previous_value ?? '—'} → {revision.new_value ?? '—'} · {revision.reason || 'Niciun motiv înregistrat'} · {new Date(revision.occurred_at).toLocaleString()}</p>)}
     </section>}
   </article>;
 }

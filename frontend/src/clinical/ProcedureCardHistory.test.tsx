@@ -82,18 +82,18 @@ describe('F12: history panels already open follow the server after a procedure t
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(makeTree()); await flush(); });
-    await until(() => Boolean(button(renderer, 'Timer segments')), 'the Timer segments button');
-    await act(async () => { button(renderer, 'Timer segments')?.props.onClick(); await flush(); });
-    await until(() => text(renderer.root).includes('No timer segments recorded.'), 'the empty segment panel');
+    await until(() => Boolean(button(renderer, 'Segmente cronometru')), 'butonul Segmente cronometru');
+    await act(async () => { button(renderer, 'Segmente cronometru')?.props.onClick(); await flush(); });
+    await until(() => text(renderer.root).includes('Niciun segment de cronometru înregistrat.'), 'the empty segment panel');
     expect(segmentsQuery).toHaveBeenCalledTimes(1);
 
-    await until(() => Boolean(button(renderer, 'Start')), 'the Start button');
-    await act(async () => { button(renderer, 'Start')?.props.onClick(); await flush(); });
-    await until(() => /Run · /.test(text(renderer.root)), 'the refreshed segment panel');
+    await until(() => Boolean(button(renderer, 'Pornește')), 'the Start button');
+    await act(async () => { button(renderer, 'Pornește')?.props.onClick(); await flush(); });
+    await until(() => /Lucru · /.test(text(renderer.root)), 'the refreshed segment panel');
 
     expect(segmentsQuery.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(text(renderer.root)).not.toContain('No timer segments recorded.');
-    expect(text(renderer.root)).toMatch(/Run · /);
+    expect(text(renderer.root)).not.toContain('Niciun segment de cronometru înregistrat.');
+    expect(text(renderer.root)).toMatch(/Lucru · /);
   });
 
   it('refetches the open revisions panel after Cancel succeeds', async () => {
@@ -111,12 +111,12 @@ describe('F12: history panels already open follow the server after a procedure t
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(makeTree()); await flush(); });
-    await until(() => Boolean(button(renderer, 'Revisions')), 'the Revisions button');
-    await act(async () => { button(renderer, 'Revisions')?.props.onClick(); await flush(); });
-    await until(() => text(renderer.root).includes('No revisions recorded.'), 'the empty revisions panel');
+    await until(() => Boolean(button(renderer, 'Revizii')), 'the Revisions button');
+    await act(async () => { button(renderer, 'Revizii')?.props.onClick(); await flush(); });
+    await until(() => text(renderer.root).includes('Nicio revizie înregistrată.'), 'the empty revisions panel');
 
-    await until(() => Boolean(button(renderer, 'Cancel')), 'the Cancel button');
-    await act(async () => { button(renderer, 'Cancel')?.props.onClick(); await flush(); });
+    await until(() => Boolean(button(renderer, 'Anulează')), 'butonul Anulează');
+    await act(async () => { button(renderer, 'Anulează')?.props.onClick(); await flush(); });
     await until(() => text(renderer.root).includes('status: pending → cancelled'), 'the refreshed revisions panel');
 
     expect(revisionsQuery.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -137,12 +137,12 @@ describe('S5: a running procedure shows a ticking time computed from the open ru
     try {
       let renderer!: TestRenderer.ReactTestRenderer;
       await act(async () => { renderer = TestRenderer.create(makeTree()); await flush(); });
-      await until(() => text(renderer.root).includes('Running now:'), 'the live timer');
+      await until(() => text(renderer.root).includes('În desfășurare acum:'), 'the live timer');
       // 30 s from the server + 65 s since the open segment began = 95 s.
-      expect(text(renderer.root)).toContain('Running now: 1 min 35 sec');
-      expect(text(renderer.root)).toContain('Active time from server: 30 sec');
+      expect(text(renderer.root)).toContain('În desfășurare acum: 1 min 35 s');
+      expect(text(renderer.root)).toContain('Timp activ de la server: 30 s');
       await act(async () => { vi.advanceTimersByTime(5000); });
-      expect(text(renderer.root)).toContain('Running now: 1 min 40 sec');
+      expect(text(renderer.root)).toContain('În desfășurare acum: 1 min 40 s');
       renderer.unmount();
     } finally { vi.useRealTimers(); }
   });

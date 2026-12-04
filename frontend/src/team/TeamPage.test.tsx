@@ -163,3 +163,14 @@ describe('T19 screen by role', () => {
     await act(async () => r.unmount());
   });
 });
+
+it.each(['This local time is ambiguous', 'Această oră locală este ambiguă'])('offers DST occurrences after %s', async message => {
+  vi.spyOn(team, 'createShift').mockRejectedValue(new Error(message));
+  const r = await render('clinic_manager');
+  const panel = section(r, 'Repartizare ture')[0];
+  await act(async () => panel.findAllByType('form')[0].props.onSubmit({ preventDefault() {} }));
+  await flush();
+  expect(text(panel)).toContain('Ora aleasă apare de două ori');
+  expect(panel.findAllByType('option').some(option => text(option).includes('A doua'))).toBe(true);
+  await act(async () => r.unmount());
+});

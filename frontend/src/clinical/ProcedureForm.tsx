@@ -7,11 +7,12 @@ import { surfacesForTooth } from '../odontogram/surfaces';
 import { allowsTooth, locationLabel, locationProblem, requiresTooth, ruleOf } from '../catalog/locations';
 import { createPerformedProcedure, type PerformedProcedure, type PerformedProcedureCreate } from './api';
 import './t07.css';
+import { statusLabel } from '../uiLabels';
 
 const SURFACE_LABELS: Record<ToothSurface, string> = {
-  mesial: 'Mesial', distal: 'Distal', buccal: 'Buccal', lingual: 'Lingual', palatal: 'Palatal',
-  occlusal: 'Occlusal', incisal: 'Incisal', vestibular: 'Vestibular', labial: 'Labial',
-  approximal: 'Approximal', interproximal: 'Interproximal',
+  mesial: 'Mezială', distal: 'Distală', buccal: 'Bucală', lingual: 'Linguală', palatal: 'Palatinală',
+  occlusal: 'Ocluzală', incisal: 'Incizală', vestibular: 'Vestibulară', labial: 'Labială',
+  approximal: 'Aproximală', interproximal: 'Interproximală',
 };
 
 export function ProcedureForm({ appointment, patientName, catalog, initialTooth, onSaved, onCancel, onSubmittingChange, canSubmit = true }: {
@@ -79,18 +80,18 @@ export function ProcedureForm({ appointment, patientName, catalog, initialTooth,
   }
 
   const visitDate = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium', timeStyle: 'short', timeZone: appointment.timezone }).format(new Date(appointment.local_start));
-  const selectedSurfaceLabel = surfaces.length ? surfaces.map(surface => SURFACE_LABELS[surface]).join(', ') : 'No surface selected';
+  const selectedSurfaceLabel = surfaces.length ? surfaces.map(surface => SURFACE_LABELS[surface]).join(', ') : 'Nicio suprafață selectată';
 
   return <form className="card clinical-form t07-procedure-form" onSubmit={submit}>
-    <h2>Add performed procedure</h2>
+    <h2>Adaugă manoperă efectuată</h2>
     <dl className="t07-procedure-context">
-      <div><dt>Patient</dt><dd>{patientName}</dd></div>
-      <div><dt>Selected visit</dt><dd>{visitDate} · {appointment.appointment_type} · {appointment.status.replace('_', ' ')}</dd></div>
-      <div><dt>Selected catalog procedure</dt><dd>{selectedProcedure ? `${selectedProcedure.code} · ${selectedProcedure.name}` : 'Choose a procedure'}</dd></div>
-      <div><dt>Location</dt><dd>{tooth ? `FDI ${formatFdi(tooth)} · ${selectedSurfaceLabel}` : 'No tooth selected'}</dd></div>
+      <div><dt>Pacient</dt><dd>{patientName}</dd></div>
+      <div><dt>Vizită aleasă</dt><dd>{visitDate} · {appointment.appointment_type} · {statusLabel(appointment.status)}</dd></div>
+      <div><dt>Procedură aleasă din catalog</dt><dd>{selectedProcedure ? `${selectedProcedure.code} · ${selectedProcedure.name}` : 'Alege o procedură'}</dd></div>
+      <div><dt>Localizare</dt><dd>{tooth ? `FDI ${formatFdi(tooth)} · ${selectedSurfaceLabel}` : 'Niciun dinte selectat'}</dd></div>
     </dl>
-    <label>Procedure from active catalog<select required value={procedureId} onChange={event => chooseProcedure(event.target.value)}>
-      <option value="">Choose a procedure</option>
+    <label>Procedură din catalogul activ<select required value={procedureId} onChange={event => chooseProcedure(event.target.value)}>
+      <option value="">Alege o procedură</option>
       {catalog.map(item => {
         const itemRule = ruleOf(item);
         // With a tooth already chosen (tooth → procedure path), services recorded without a tooth are not offered.
@@ -99,23 +100,23 @@ export function ProcedureForm({ appointment, patientName, catalog, initialTooth,
       })}
     </select></label>
     <div className="grid two clinical-form-grid">
-      <label>Tooth FDI ({!allowsTooth(rule) ? 'not used by this service' : requiresTooth(rule) ? 'required' : 'optional'})<select aria-label="Procedure tooth" value={tooth} disabled={!allowsTooth(rule)} onChange={event => { setTooth(event.target.value as ToothId | ''); setSurfaces([]); }}>
-        <option value="" disabled={requiresTooth(rule)}>No tooth</option>{ADULT_TOOTH_IDS.map(id => <option key={id} value={id}>{formatFdi(id)} · FDI {id}</option>)}
+      <label>Dinte FDI ({!allowsTooth(rule) ? 'nefolosit de acest serviciu' : requiresTooth(rule) ? 'obligatoriu' : 'opțional'})<select aria-label="Dintele manoperei" value={tooth} disabled={!allowsTooth(rule)} onChange={event => { setTooth(event.target.value as ToothId | ''); setSurfaces([]); }}>
+        <option value="" disabled={requiresTooth(rule)}>Fără dinte</option>{ADULT_TOOTH_IDS.map(id => <option key={id} value={id}>{formatFdi(id)} · FDI {id}</option>)}
       </select></label>
       <fieldset className="t07-surface-field" disabled={!tooth || !allowsTooth(rule)}>
-        <legend>Surfaces ({rule === 'tooth_surface' ? 'at least one required' : 'optional'})</legend>
+        <legend>Suprafețe ({rule === 'tooth_surface' ? 'cel puțin una obligatorie' : 'opționale'})</legend>
         {allowedSurfaces.length ? <div className="t07-surface-options">{allowedSurfaces.map(surface => <label key={surface}>
           <input type="checkbox" checked={surfaces.includes(surface)} onChange={() => toggleSurface(surface)} />{SURFACE_LABELS[surface]}
-        </label>)}</div> : <span className="muted">Select a tooth first.</span>}
+        </label>)}</div> : <span className="muted">Alege mai întâi un dinte.</span>}
       </fieldset>
     </div>
-    <label>Procedure notes (optional)<textarea maxLength={1000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
-    {catalog.length === 0 && <p className="muted">No active catalog procedures are available.</p>}
-    {mutation.isError && <p className="error" role="alert">{apiErrorMessage(mutation.error)} The form was kept. Check the visit before submitting again.</p>}
+    <label>Note manoperă (opțional)<textarea maxLength={1000} value={notes} onChange={event => setNotes(event.target.value)} /></label>
+    {catalog.length === 0 && <p className="muted">Nu există proceduri active în catalog.</p>}
+    {mutation.isError && <p className="error" role="alert">{apiErrorMessage(mutation.error)} Formularul a fost păstrat. Verifică vizita înainte de a trimite din nou.</p>}
     {refreshError && <p className="error" role="alert">{refreshError}</p>}
-    {locationIssue && <p className="error" role="note" aria-label="Location rule">{locationIssue}</p>}
-    <p className="muted">Saving creates a pending procedure only. Start the timer explicitly from the visit list.</p>
-    <button disabled={mutation.isPending || !procedureId || !canSubmit || Boolean(locationIssue)}>{mutation.isPending ? 'Saving…' : 'Save procedure'}</button>
-    {onCancel && <button type="button" className="secondary" disabled={mutation.isPending} onClick={onCancel}>Cancel</button>}
+    {locationIssue && <p className="error" role="note" aria-label="Regula de localizare">{locationIssue}</p>}
+    <p className="muted">Salvarea creează doar o manoperă în așteptare. Pornește cronometrul explicit din lista vizitei.</p>
+    <button disabled={mutation.isPending || !procedureId || !canSubmit || Boolean(locationIssue)}>{mutation.isPending ? 'Se salvează…' : 'Salvează manopera'}</button>
+    {onCancel && <button type="button" className="secondary" disabled={mutation.isPending} onClick={onCancel}>Renunță</button>}
   </form>;
 }

@@ -77,12 +77,12 @@ export function Odontogram(props: OdontogramProps) {
         setPending(true);
         void result.then(onSuccess).catch((error: unknown) => {
           const detail = apiErrorMessage(error);
-          setCallbackError({ toothId, message: detail === 'The server returned an error. Please try again.' ? errorMessage : `${errorMessage} ${detail}` });
+          setCallbackError({ toothId, message: detail === 'Serverul a returnat o eroare. Încearcă din nou.' ? errorMessage : `${errorMessage} ${detail}` });
         }).finally(() => setPending(false));
       } else onSuccess();
     } catch (error) {
       const detail = apiErrorMessage(error);
-      setCallbackError({ toothId, message: detail === 'The server returned an error. Please try again.' ? errorMessage : `${errorMessage} ${detail}` });
+      setCallbackError({ toothId, message: detail === 'Serverul a returnat o eroare. Încearcă din nou.' ? errorMessage : `${errorMessage} ${detail}` });
     }
   }
 
@@ -131,7 +131,7 @@ export function Odontogram(props: OdontogramProps) {
       <aside className="og-detail" aria-labelledby={`${formId}-title`}>
         <div className="og-detail-heading"><div><p className="og-kicker">DINTE SELECTAT</p><h3 id={`${formId}-title`}>{formatFdi(selectedToothId)} <span>· FDI {selectedToothId}</span></h3></div>
           {canWrite ? <label className="og-status-field">Stare<select aria-label={`Starea dintelui ${formatFdi(selectedToothId)}`} value={tooth.status} disabled={pending} onChange={(event) => changeToothStatus(event.target.value as ToothStatus)}>{Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : <span className="clinical-status">{STATUS_LABELS[tooth.status]}</span>}</div>
-        {canWrite && onAddPerformedProcedure && <button type="button" className="secondary t07-tooth-procedure-action" onClick={() => onAddPerformedProcedure(selectedToothId)}>Add performed procedure for this tooth</button>}
+        {canWrite && onAddPerformedProcedure && <button type="button" className="secondary t07-tooth-procedure-action" onClick={() => onAddPerformedProcedure(selectedToothId)}>Adaugă manoperă efectuată pentru acest dinte</button>}
         {callbackError?.toothId === selectedToothId && <p className="og-callback-error" role="alert">{callbackError.message}</p>}
         {tooth.status === 'missing' && <p className="og-missing-note" role="status">Dinte marcat lipsă. Poate fi selectat pentru consultarea istoricului.</p>}
         <section className="og-detail-section"><div className="og-section-title"><h3>Constatări existente</h3><span className="og-count">{toothFindings.length}</span></div>

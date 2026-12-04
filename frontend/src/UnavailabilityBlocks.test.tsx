@@ -28,7 +28,7 @@ describe('S3: doctor/room/assistant unavailability on the day agenda', () => {
       renderer = TestRenderer.create(<UnavailabilityBlocks items={[block('b', '2026-11-21T09:00:00Z', '2026-11-21T10:00:00Z')]} day="2026-11-21" timezone={TZ} names={{ 'doctor-1': 'Dr. Alex Demo' }} />);
     });
     const content = text(renderer.root);
-    expect(content).toContain('Doctor · Dr. Alex Demo');
+    expect(content).toContain('Medic · Dr. Alex Demo');
     expect(content).toContain('11:00 – 12:00');
     expect(content).toContain('Concediu');
     expect(renderer.root.findAllByType('button')).toHaveLength(0);

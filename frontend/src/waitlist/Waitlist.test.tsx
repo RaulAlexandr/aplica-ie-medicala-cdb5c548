@@ -65,7 +65,7 @@ it('keeps the clinic-local datetime input value and safely converts it on submit
  expect(r.root.findAllByType('label').find(x=>text(x).startsWith('Început'))!.findByType('input').props.value).toBe('');
  const invalidForm=r.root.findAllByType('form').find(x=>x.props['aria-label']==='Interval liber')!;
  await act(async()=>invalidForm.props.onSubmit({preventDefault(){}}));
- expect(find).not.toHaveBeenCalled();expect(text(r.root)).toContain('Enter a valid clinic-local date and time.');
+ expect(find).not.toHaveBeenCalled();expect(text(r.root)).toContain('Introdu o dată și o oră valide în ora clinicii.');
  const fill=(label:string,value:string)=>{const item=r.root.findAllByType('label').find(x=>text(x).startsWith(label))!;const field=item.findAllByType('input')[0]??item.findByType('select');act(()=>field.props.onChange({target:{value}}))};
  fill('Medic','doctor-1');fill('Cabinet','room-1');fill('Început','2026-11-23T10:00');
  const form=r.root.findAllByType('form').find(x=>x.props['aria-label']==='Interval liber')!;

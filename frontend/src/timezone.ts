@@ -26,11 +26,11 @@ function wallParts(instant: number, timezone: string): string {
 
 export function clinicLocalToUtc(value: string, timezone: string, fold?: 0 | 1): string {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) {
-    throw new Error('Enter a valid clinic-local date and time.');
+    throw new Error('Introdu o dată și o oră valide în ora clinicii.');
   }
   const normalized = value.length === 16 ? `${value}:00` : value;
   const wall = Date.parse(`${normalized}Z`);
-  if (!Number.isFinite(wall)) throw new Error('Enter a valid clinic-local date and time.');
+  if (!Number.isFinite(wall)) throw new Error('Introdu o dată și o oră valide în ora clinicii.');
 
   const offsets = new Set<number>();
   for (const delta of [-172800000, -86400000, 0, 86400000, 172800000]) {
@@ -43,10 +43,10 @@ export function clinicLocalToUtc(value: string, timezone: string, fold?: 0 | 1):
     .filter((candidate) => wallParts(candidate, timezone) === normalized)
     .sort((left, right) => left - right);
   if (candidates.length === 0) {
-    throw new Error('This local time does not exist because of the daylight-saving transition.');
+    throw new Error('Această oră locală nu există din cauza trecerii la ora de vară/iarnă.');
   }
   if (candidates.length > 1 && fold === undefined) {
-    throw new Error('This local time is ambiguous; select which occurrence you mean.');
+    throw new Error('Această oră locală este ambiguă; alege despre ce apariție este vorba.');
   }
   // A supplied second-occurrence choice has no effect when the time occurs once.
   const selected = candidates.length === 1 ? candidates[0] : candidates[fold ?? 0];
@@ -59,7 +59,7 @@ export function clinicHour(timezone: string, instant: number = Date.now()): numb
 }
 
 export function greetingForHour(hour: number): string {
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hour >= 5 && hour < 12) return 'Bună dimineața';
+  if (hour >= 12 && hour < 18) return 'Bună ziua';
+  return 'Bună seara';
 }

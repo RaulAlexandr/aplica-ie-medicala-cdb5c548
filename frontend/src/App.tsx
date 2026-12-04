@@ -37,6 +37,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, use
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { acceptInvitation, activateProcedure, apiErrorMessage, Clinic, countPatients, countProcedures, createAppointment, createInvitation, createPatient, createRoom, deactivateProcedure, deactivateStaff, Doctor, exportPatientData, getClinic, getLocationPreferences, getPatient, getProcedure, Invitation, listAppointments, listDoctors, listInvitations, listLocations, listPatients, listProcedures, listRooms, listRoomsAtLocation, listStaff, login, logout, me, Patient, ProcedureCatalog, register, reissueInvitation, revokeInvitation, Room, saveLocation, saveLocationPreferences, Staff, updateClinic, updateLocation, updatePatient, updateRoom, User } from './api/client';
 import { clinicHour, greetingForHour } from './timezone';
+import { roleLabel } from './uiLabels';
 
 const managementRoles = ['clinic_manager', 'administrator'];
 const staffRoles = ['clinic_manager', 'doctor', 'assistant', 'reception', 'administrator'];
@@ -46,7 +47,7 @@ const portalRequestRoles = ['reception', 'clinic_manager', 'administrator'];
 const waitlistRoles = ['reception', 'clinic_manager', 'administrator', 'assistant'];
 const canEditPatients = (role: string) => managementRoles.includes(role) || role === 'doctor';
 function ErrorState({ error }: { error: unknown }) { return <p className="error" role="alert">{apiErrorMessage(error)}</p>; }
-function QueryState({ loading, empty, error }: { loading: boolean; empty: boolean; error: unknown }) { if (loading) return <p className="muted">Loading…</p>; if (error) return <ErrorState error={error} />; if (empty) return <p className="muted">Nothing to display yet.</p>; return null; }
+function QueryState({ loading, empty, error }: { loading: boolean; empty: boolean; error: unknown }) { if (loading) return <p className="muted">Se încarcă…</p>; if (error) return <ErrorState error={error} />; if (empty) return <p className="muted">Nu există încă nimic de afișat.</p>; return null; }
 
 function Auth({ onDone }: { onDone: () => void }) {
   const [registerMode, setRegisterMode] = useState(false);
@@ -54,7 +55,7 @@ function Auth({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) { e.preventDefault(); setBusy(true); setError(null); try { if (registerMode) await register(form); else await login(form.email, form.password); onDone(); } catch (err) { setError(err); } finally { setBusy(false); } }
-  return <main className="auth"><form className="card" onSubmit={submit}><p className="eyebrow">DENTACARE</p><h1>{registerMode ? 'Create clinic' : 'Welcome back'}</h1>{registerMode && <><label>Clinic name<input required value={form.clinic_name} onChange={e => setForm({ ...form, clinic_name: e.target.value })} /></label><label>Your name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label></>}<label>Email<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label><label>Password<input type="password" minLength={12} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></label>{error !== null && <ErrorState error={error} />}<button disabled={busy}>{busy ? 'Working\u2026' : registerMode ? 'Create clinic' : 'Sign in'}</button><button type="button" className="link" onClick={() => { setRegisterMode(!registerMode); setError(null); }}>{registerMode ? 'Already have an account?' : 'Register a new clinic'}</button></form></main>;
+  return <main className="auth"><form className="card" onSubmit={submit}><p className="eyebrow">DENTACARE</p><h1>{registerMode ? 'Creează clinica' : 'Bine ai revenit'}</h1>{registerMode && <><label>Numele clinicii<input required value={form.clinic_name} onChange={e => setForm({ ...form, clinic_name: e.target.value })} /></label><label>Numele tău<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label></>}<label>Email<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label><label>Parolă<input type="password" minLength={12} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></label>{error !== null && <ErrorState error={error} />}<button disabled={busy}>{busy ? 'Se procesează…' : registerMode ? 'Creează clinica' : 'Autentificare'}</button><button type="button" className="link" onClick={() => { setRegisterMode(!registerMode); setError(null); }}>{registerMode ? 'Ai deja un cont?' : 'Înregistrează o clinică nouă'}</button></form></main>;
 }
 
 function Layout({ user, children, onLogout }: { user: User; children: ReactNode; onLogout: () => Promise<void> }) {
@@ -63,14 +64,14 @@ function Layout({ user, children, onLogout }: { user: User; children: ReactNode;
     <aside>
       <p className="eyebrow">DENTACARE</p>
       <h2>{user.full_name}</h2>
-      <p className="role">{user.role.replace('_', ' ')}</p>
+      <p className="role">{roleLabel(user.role)}</p>
       <button className="nav-toggle" aria-expanded={mobileNavOpen} aria-controls="primary-navigation" onClick={() => setMobileNavOpen(open => !open)}>Meniu</button>
       <nav id="primary-navigation" className={mobileNavOpen ? 'is-open' : ''}>
-        <Link to="/">Overview</Link>
-        {staffRoles.includes(user.role) && <Link to="/patients">Patients</Link>}
-        {staffRoles.includes(user.role) && <Link to="/appointments">Appointments</Link>}
+        <Link to="/">Prezentare generală</Link>
+        {staffRoles.includes(user.role) && <Link to="/patients">Pacienți</Link>}
+        {staffRoles.includes(user.role) && <Link to="/appointments">Programări</Link>}
         {staffRoles.includes(user.role) && <Link to="/security/sessions">Sesiunile mele</Link>}
-        {staffRoles.includes(user.role) && <Link to="/procedures">Procedure catalog</Link>}
+        {staffRoles.includes(user.role) && <Link to="/procedures">Catalog de proceduri</Link>}
         {waitlistRoles.includes(user.role) && <Link to="/waitlist">Lista de așteptare</Link>}
         {staffRoles.includes(user.role) && <Link to="/team">Echipă</Link>}
         {staffRoles.includes(user.role) && <Link to="/equipment">Echipamente</Link>}
@@ -89,9 +90,9 @@ function Layout({ user, children, onLogout }: { user: User; children: ReactNode;
         {managementRoles.includes(user.role) && <Link to="/automations">Automatizări</Link>}
         {managementRoles.includes(user.role) && <Link to="/import-export">Import și export</Link>}
         {['clinic_manager', 'doctor', 'administrator'].includes(user.role) && <Link to="/feedback">Feedback</Link>}
-        {managementRoles.includes(user.role) && <><Link to="/setup">Clinic setup</Link><Link to="/staff">Staff</Link></>}
+        {managementRoles.includes(user.role) && <><Link to="/setup">Configurare clinică</Link><Link to="/staff">Personal</Link></>}
       </nav>
-      <button className="link logout" onClick={() => void onLogout()}>Sign out</button>
+      <button className="link logout" onClick={() => void onLogout()}>Deconectare</button>
     </aside>
     <main className="content">{children}</main>
   </div>;
@@ -108,19 +109,19 @@ export function PatientForm({ initial, onSaved }: { initial?: Patient; onSaved: 
   };
   const set = (key: keyof Patient, value: string) => setForm(current => ({ ...current, [key]: value }));
   return <form className="card" onSubmit={e => { e.preventDefault(); submit(); }}>
-    <h2>{initial ? 'Edit patient' : 'New patient'}</h2>
+    <h2>{initial ? 'Editează pacientul' : 'Pacient nou'}</h2>
     <div className="grid two">
-      <label>First name<input required value={form.first_name ?? ''} onChange={e => set('first_name', e.target.value)} /></label>
-      <label>Last name<input required value={form.last_name ?? ''} onChange={e => set('last_name', e.target.value)} /></label>
-      <label>Phone<input value={form.phone ?? ''} onChange={e => set('phone', e.target.value)} /></label>
+      <label>Prenume<input required value={form.first_name ?? ''} onChange={e => set('first_name', e.target.value)} /></label>
+      <label>Nume<input required value={form.last_name ?? ''} onChange={e => set('last_name', e.target.value)} /></label>
+      <label>Telefon<input value={form.phone ?? ''} onChange={e => set('phone', e.target.value)} /></label>
       <label>Email<input type="email" value={form.email ?? ''} onChange={e => set('email', e.target.value)} /></label>
     </div>
-    <label>Allergies<textarea value={form.allergies ?? ''} onChange={e => set('allergies', e.target.value)} /></label>
-    <label>Medications<textarea value={form.medications ?? ''} onChange={e => set('medications', e.target.value)} /></label>
-    <label>Medical alerts<textarea value={form.medical_alerts ?? ''} onChange={e => set('medical_alerts', e.target.value)} /></label>
-    <label>Notes<textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
+    <label>Alergii<textarea value={form.allergies ?? ''} onChange={e => set('allergies', e.target.value)} /></label>
+    <label>Medicamente<textarea value={form.medications ?? ''} onChange={e => set('medications', e.target.value)} /></label>
+    <label>Alerte medicale<textarea value={form.medical_alerts ?? ''} onChange={e => set('medical_alerts', e.target.value)} /></label>
+    <label>Note<textarea value={form.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
     {mutation.isError && <ErrorState error={mutation.error} />}
-    <button disabled={mutation.isPending}>{mutation.isPending ? 'Saving\u2026' : 'Save patient'}</button>
+    <button disabled={mutation.isPending}>{mutation.isPending ? 'Se salvează…' : 'Salvează pacientul'}</button>
   </form>;
 }
 
@@ -130,12 +131,12 @@ function Patients({ user }: { user: User }) {
   const query = useQuery({ queryKey: ['patients', search], queryFn: () => listPatients(search, 100) });
   const client = useQueryClient();
   return <>
-    <header><div><p className="eyebrow">CLINICAL RECORDS</p><h1>Patients</h1></div>{staffRoles.includes(user.role) && <button onClick={() => setShowForm(!showForm)}>{showForm ? 'Close' : 'New patient'}</button>}</header>
+    <header><div><p className="eyebrow">DOSARE CLINICE</p><h1>Pacienți</h1></div>{staffRoles.includes(user.role) && <button onClick={() => setShowForm(!showForm)}>{showForm ? 'Închide' : 'Pacient nou'}</button>}</header>
     {showForm && <PatientForm onSaved={() => { setShowForm(false); client.invalidateQueries({ queryKey: ['patients'] }); }} />}
     <section className="card">
-      <label>Search patients<input placeholder="Name, phone or email" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <label>Caută pacienți<input placeholder="Nume, telefon sau email" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <QueryState loading={query.isLoading} empty={!query.isLoading && !query.isError && query.data?.length === 0} error={query.error} />
-      {!query.isLoading && !query.isError && <div className="list">{query.data?.map(p => <article key={p.id}><Link to={`/patients/${p.id}`}><strong>{p.first_name} {p.last_name}</strong></Link><span>{p.phone || p.email || 'No contact details'}</span></article>)}</div>}
+      {!query.isLoading && !query.isError && <div className="list">{query.data?.map(p => <article key={p.id}><Link to={`/patients/${p.id}`}><strong>{p.first_name} {p.last_name}</strong></Link><span>{p.phone || p.email || 'Fără date de contact'}</span></article>)}</div>}
     </section>
   </>;
 }
@@ -167,28 +168,28 @@ export function PatientDetail({ user, id, appointmentId }: { user: User; id: str
       URL.revokeObjectURL(url);
     } catch (error) { setExportError(apiErrorMessage(error)); }
   }
-  if (query.isLoading) return <p className="muted">Loading patient…</p>;
-  if (query.isError && isClientError(query.error)) return <><Link to="/patients">← Patients</Link><p className="error" role="alert">{PATIENT_UNAVAILABLE}</p></>;
+  if (query.isLoading) return <p className="muted">Se încarcă pacientul…</p>;
+  if (query.isError && isClientError(query.error)) return <><Link to="/patients">← Pacienți</Link><p className="error" role="alert">{PATIENT_UNAVAILABLE}</p></>;
   if (query.isError || !query.data) return <ErrorState error={query.error} />;
-  if (editing) return <><Link to="/patients">← Patients</Link><PatientForm initial={query.data} onSaved={() => { setEditing(false); client.invalidateQueries({ queryKey: ['patient', id] }); }} /></>;
+  if (editing) return <><Link to="/patients">← Pacienți</Link><PatientForm initial={query.data} onSaved={() => { setEditing(false); client.invalidateQueries({ queryKey: ['patient', id] }); }} /></>;
   const p = query.data;
   return <>
-    <header><div><p className="eyebrow">PATIENT DETAIL</p><h1>{p.first_name} {p.last_name}</h1></div><div className="actions">{user.role === 'clinic_manager' && <button className="secondary" onClick={() => void downloadExport(p.id)}>Exportă JSON</button>}{canEditPatients(user.role) && <button onClick={() => setEditing(true)}>Edit patient</button>}</div></header>
+    <header><div><p className="eyebrow">DETALII PACIENT</p><h1>{p.first_name} {p.last_name}</h1></div><div className="actions">{user.role === 'clinic_manager' && <button className="secondary" onClick={() => void downloadExport(p.id)}>Exportă JSON</button>}{canEditPatients(user.role) && <button onClick={() => setEditing(true)}>Editează pacientul</button>}</div></header>
     {exportError && <p className="error" role="alert">{exportError}</p>}
     <section className="card">
       <h2>Contact</h2>
-      <p>{p.phone || 'No phone'} · {p.email || 'No email'}</p>
-      <p>{p.address || 'No address recorded'}{p.emergency_contact ? ` · Emergency contact: ${p.emergency_contact}` : ''}</p>
-      <h2>Clinical alerts</h2>
-      <p>{p.allergies || 'No allergies recorded.'}</p>
-      <p>{p.medications || 'No medications recorded.'}</p>
-      <p>{p.medical_alerts || 'No medical alerts recorded.'}</p>
-      <p>{p.chronic_diseases || 'No chronic conditions recorded.'}</p>
-      <p>{p.relevant_medical_conditions || 'No additional medical conditions recorded.'}</p>
-      <p>{p.previous_surgeries || 'No previous surgeries recorded.'}</p>
-      <p>{p.pregnancy_status ? `Pregnancy: ${p.pregnancy_status}` : 'Pregnancy status not recorded.'} · {p.smoking_status ? `Smoking: ${p.smoking_status}` : 'Smoking status not recorded.'}</p>
-      <h2>Notes</h2>
-      <p>{p.notes || 'No notes recorded.'}</p>
+      <p>{p.phone || 'Fără telefon'} · {p.email || 'Fără email'}</p>
+      <p>{p.address || 'Nicio adresă înregistrată'}{p.emergency_contact ? ` · Contact de urgență: ${p.emergency_contact}` : ''}</p>
+      <h2>Alerte clinice</h2>
+      <p>{p.allergies || 'Nicio alergie înregistrată.'}</p>
+      <p>{p.medications || 'Niciun medicament înregistrat.'}</p>
+      <p>{p.medical_alerts || 'Nicio alertă medicală înregistrată.'}</p>
+      <p>{p.chronic_diseases || 'Nicio boală cronică înregistrată.'}</p>
+      <p>{p.relevant_medical_conditions || 'Nicio altă afecțiune medicală înregistrată.'}</p>
+      <p>{p.previous_surgeries || 'Nicio intervenție chirurgicală anterioară înregistrată.'}</p>
+      <p>{p.pregnancy_status ? `Sarcină: ${p.pregnancy_status}` : 'Statusul sarcinii nu este înregistrat.'} · {p.smoking_status ? `Fumat: ${p.smoking_status}` : 'Statusul de fumător nu este înregistrat.'}</p>
+      <h2>Note</h2>
+      <p>{p.notes || 'Nicio notă înregistrată.'}</p>
     </section>
     {staffRoles.includes(user.role) && <PatientAccountPanel key={`${id}:account`} patientId={id} />}
     {staffRoles.includes(user.role) && <PatientCommsPanel key={`${id}:comms`} patientId={id} canRecord={['clinic_manager', 'doctor', 'reception', 'administrator'].includes(user.role)} />}
@@ -210,16 +211,16 @@ function AppointmentForm({ onSaved }: { onSaved: () => void }) {
   const patientOptions = patientSearch ? searchedPatients.data : patients.data;
   function submit(e: FormEvent) { e.preventDefault(); if (!form.starts_at) return; mutation.mutate({ ...form, starts_at: new Date(form.starts_at).toISOString(), duration_minutes: Number(form.duration_minutes), assistant_id: null }); }
   return <form className="card" onSubmit={submit}>
-    <h2>New appointment</h2>
-    <label>Find patient<input placeholder="Type a name, phone or email" value={patientSearch} onChange={e => setPatientSearch(e.target.value)} /></label>
-    <label>Patient<select required value={form.patient_id} onChange={e => setForm({ ...form, patient_id: e.target.value })}><option value="">Select patient</option>{patientOptions?.map(p => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}</select></label>
-    <label>Doctor<select required value={form.doctor_id} onChange={e => setForm({ ...form, doctor_id: e.target.value })}><option value="">Select authorized doctor</option>{doctors.data?.map((doctor: Doctor) => <option key={doctor.id} value={doctor.id}>{doctor.full_name} ({doctor.role.replace('_', ' ')})</option>)}</select></label>
-    <label>Room<select required value={form.room_id} onChange={e => setForm({ ...form, room_id: e.target.value })}><option value="">Select active room</option>{rooms.data?.filter(r => r.is_active).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>{rooms.data?.every(r => !r.is_active) && <span className="muted">No active rooms. Ask a clinic manager to configure a room.</span>}</label>
-    <label>Start<input type="datetime-local" required value={form.starts_at} onChange={e => setForm({ ...form, starts_at: e.target.value })} /></label>
-    <label>Duration (minutes)<input type="number" min={5} max={1440} required value={form.duration_minutes} onChange={e => setForm({ ...form, duration_minutes: Number(e.target.value) })} /></label>
+    <h2>Programare nouă</h2>
+    <label>Găsește pacientul<input placeholder="Scrie un nume, telefon sau email" value={patientSearch} onChange={e => setPatientSearch(e.target.value)} /></label>
+    <label>Pacient<select required value={form.patient_id} onChange={e => setForm({ ...form, patient_id: e.target.value })}><option value="">Alege pacientul</option>{patientOptions?.map(p => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}</select></label>
+    <label>Medic<select required value={form.doctor_id} onChange={e => setForm({ ...form, doctor_id: e.target.value })}><option value="">Alege medicul autorizat</option>{doctors.data?.map((doctor: Doctor) => <option key={doctor.id} value={doctor.id}>{doctor.full_name} ({roleLabel(doctor.role)})</option>)}</select></label>
+    <label>Cabinet<select required value={form.room_id} onChange={e => setForm({ ...form, room_id: e.target.value })}><option value="">Alege cabinetul activ</option>{rooms.data?.filter(r => r.is_active).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>{rooms.data?.every(r => !r.is_active) && <span className="muted">Niciun cabinet activ. Roagă un manager de clinică să configureze un cabinet.</span>}</label>
+    <label>Început<input type="datetime-local" required value={form.starts_at} onChange={e => setForm({ ...form, starts_at: e.target.value })} /></label>
+    <label>Durată (minute)<input type="number" min={5} max={1440} required value={form.duration_minutes} onChange={e => setForm({ ...form, duration_minutes: Number(e.target.value) })} /></label>
     {[patients, doctors, rooms, searchedPatients].some(q => q.isError) && <ErrorState error={[patients, doctors, rooms, searchedPatients].find(q => q.isError)?.error} />}
     {mutation.isError && <ErrorState error={mutation.error} />}
-    <button disabled={mutation.isPending}>{mutation.isPending ? 'Booking\u2026' : 'Create appointment'}</button>
+    <button disabled={mutation.isPending}>{mutation.isPending ? 'Se programează…' : 'Creează programarea'}</button>
   </form>;
 }
 
@@ -279,38 +280,38 @@ export function Procedures({ user }: { user: User }) {
   const totalPages = query.data ? Math.ceil(query.data.length / limit) : 0;
 
   return <>
-    <header><div><p className="eyebrow">PROCEDURE CATALOG</p><h1>Procedure catalog</h1></div>{canEdit && <button onClick={() => { setShowForm(!showForm); setEditing(undefined); }}>{showForm ? 'Close' : 'New procedure'}</button>}</header>
+    <header><div><p className="eyebrow">CATALOG DE PROCEDURI</p><h1>Catalog de proceduri</h1></div>{canEdit && <button onClick={() => { setShowForm(!showForm); setEditing(undefined); }}>{showForm ? 'Închide' : 'Procedură nouă'}</button>}</header>
     {showForm && <CatalogProcedureForm key={editing?.id ?? 'new'} initial={editing} onSaved={() => { setShowForm(false); setEditing(undefined); invalidateCatalog(); }} onCancel={() => { setShowForm(false); setEditing(undefined); }} />}
     <section className="card">
-      <label>Search procedures<input placeholder="Code, name, category or description" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      <label>Filter:
+      <label>Caută proceduri<input placeholder="Cod, denumire, categorie sau descriere" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <label>Filtru:
         <select value={activeFilter} onChange={e => setActiveFilter(e.target.value as 'all' | 'active' | 'inactive')}>
-          <option value="all">All</option>
-          <option value="active">Active only</option>
-          <option value="inactive">Inactive only</option>
+          <option value="all">Toate</option>
+          <option value="active">Doar active</option>
+          <option value="inactive">Doar inactive</option>
         </select>
       </label>
       <QueryState loading={query.isLoading} empty={!query.isLoading && !query.isError && query.data?.length === 0} error={query.error} />
       {!query.isLoading && !query.isError && query.data && <>
         <div className="list">
           {query.data.map(p => <article key={p.id} className="list-row">
-            <span><Link to={`/procedures/${p.id}`}><strong>{p.code}</strong> - {p.name}</Link><br /><span className="muted">{p.category || 'No category'} · {p.default_duration_minutes} min · {p.base_price} {p.currency} · {p.is_active ? 'Active' : 'Inactive'} · {locationLabel(ruleOf(p))}</span></span>
+            <span><Link to={`/procedures/${p.id}`}><strong>{p.code}</strong> - {p.name}</Link><br /><span className="muted">{p.category || 'Fără categorie'} · {p.default_duration_minutes} min · {p.base_price} {p.currency} · {p.is_active ? 'Activă' : 'Inactivă'} · {locationLabel(ruleOf(p))}</span></span>
             {canEdit && <>
-              <button className="secondary" onClick={() => { setEditing(p); setShowForm(true); }}>Edit</button>
-              {p.is_active ? <button className="secondary" onClick={() => handleDeactivate(p.id)} disabled={deactivateMutation.isPending}>Deactivate</button> : <button className="secondary" onClick={() => handleActivate(p.id)} disabled={activateMutation.isPending}>Activate</button>}
+              <button className="secondary" onClick={() => { setEditing(p); setShowForm(true); }}>Editează</button>
+              {p.is_active ? <button className="secondary" onClick={() => handleDeactivate(p.id)} disabled={deactivateMutation.isPending}>Dezactivează</button> : <button className="secondary" onClick={() => handleActivate(p.id)} disabled={activateMutation.isPending}>Activează</button>}
             </>}
           </article>)}
         </div>
         {countQuery.data !== undefined && <div className="pagination">
-          <button className="secondary" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>Previous</button>
-          <span>Page {page + 1} of {Math.ceil(countQuery.data / limit)}</span>
-          <button className="secondary" disabled={(page + 1) * limit >= countQuery.data} onClick={() => setPage(p => p + 1)}>Next</button>
+          <button className="secondary" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>Anterior</button>
+          <span>Pagina {page + 1} din {Math.ceil(countQuery.data / limit)}</span>
+          <button className="secondary" disabled={(page + 1) * limit >= countQuery.data} onClick={() => setPage(p => p + 1)}>Următor</button>
         </div>}
       </>}
       {activateMutation.isError && <ErrorState error={activateMutation.error} />}
       {deactivateMutation.isError && <ErrorState error={deactivateMutation.error} />}
-      {activateMutation.isPending && <p className="muted">Activating...</p>}
-      {deactivateMutation.isPending && <p className="muted">Deactivating...</p>}
+      {activateMutation.isPending && <p className="muted">Se activează…</p>}
+      {deactivateMutation.isPending && <p className="muted">Se dezactivează…</p>}
     </section>
   </>;
 }
@@ -319,23 +320,23 @@ export function ProcedureDetail({ user }: { user: User }) {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['procedure', id], queryFn: () => getProcedure(id) });
   const client = useQueryClient();
-  if (query.isLoading) return <p className="muted">Loading procedure…</p>;
+  if (query.isLoading) return <p className="muted">Se încarcă procedura…</p>;
   if (query.isError || !query.data) return <ErrorState error={query.error} />;
   const p = query.data;
   const canEdit = managementRoles.includes(user.role);
   return <>
-    <Link to="/procedures">← Procedures</Link>
+    <Link to="/procedures">← Proceduri</Link>
     <section className="card">
-      <p className="eyebrow">PROCEDURE DETAIL</p>
+      <p className="eyebrow">DETALII PROCEDURĂ</p>
       <h1>{p.code} - {p.name}</h1>
-      <p><strong>Category:</strong> {p.category || 'No category'}</p>
-      <p><strong>Duration:</strong> {p.default_duration_minutes} minutes</p>
-      <p><strong>Price:</strong> {p.base_price} {p.currency}</p>
+      <p><strong>Categorie:</strong> {p.category || 'Fără categorie'}</p>
+      <p><strong>Durată:</strong> {p.default_duration_minutes} minute</p>
+      <p><strong>Preț:</strong> {p.base_price} {p.currency}</p>
       <p><strong>Localizări permise:</strong> {locationLabel(ruleOf(p))}</p>
-      <p><strong>Status:</strong> {p.is_active ? 'Active' : 'Inactive'}</p>
-      <p><strong>Description:</strong></p>
-      <p>{p.description || 'No description'}</p>
-      {canEdit && <button onClick={() => client.invalidateQueries({ queryKey: ['procedure', id] })}>Refresh</button>}
+      <p><strong>Stare:</strong> {p.is_active ? 'Activă' : 'Inactivă'}</p>
+      <p><strong>Descriere:</strong></p>
+      <p>{p.description || 'Fără descriere'}</p>
+      {canEdit && <button onClick={() => client.invalidateQueries({ queryKey: ['procedure', id] })}>Reîncarcă</button>}
     </section>
   </>;
 }
@@ -345,15 +346,15 @@ export function ClinicSettings() {
   const mutation = useMutation({ mutationFn: updateClinic, onSuccess: () => query.refetch() });
   const [form, setForm] = useState<Pick<Clinic, 'name' | 'timezone'> | null>(null);
   useEffect(() => { if (query.data) setForm({ name: query.data.name, timezone: query.data.timezone }); }, [query.data]);
-  if (query.isLoading || !form) return <p className="muted">Loading clinic settings…</p>;
+  if (query.isLoading || !form) return <p className="muted">Se încarcă setările clinicii…</p>;
   return <section className="card">
-    <h2>Clinic settings</h2>
-    <p className="muted">Changing the timezone changes display context only; stored appointment instants are preserved.</p>
+    <h2>Setările clinicii</h2>
+    <p className="muted">Schimbarea fusului orar modifică doar contextul de afișare; momentele programărilor salvate rămân neschimbate.</p>
     <form onSubmit={e => { e.preventDefault(); mutation.mutate(form); }}>
-      <label>Display name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-      <label>Timezone<input required value={form.timezone} onChange={e => setForm({ ...form, timezone: e.target.value })} /></label>
+      <label>Nume afișat<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+      <label>Fus orar<input required value={form.timezone} onChange={e => setForm({ ...form, timezone: e.target.value })} /></label>
       {mutation.isError && <ErrorState error={mutation.error} />}
-      <button disabled={mutation.isPending}>Save settings</button>
+      <button disabled={mutation.isPending}>Salvează setările</button>
     </form>
   </section>;
 }
@@ -380,12 +381,12 @@ export function Rooms() {
   };
   const update = useMutation({ mutationFn: ({ id, input }: { id: string; input: { name?: string; is_active?: boolean; location_id?: string } }) => updateRoom(id, input), onSuccess: data => { if (data.affected_appointments.length) setMessage(`Mutarea este refuzată: cabinetul are programări viitoare (${data.affected_appointments.map(item => `${new Date(item.starts_at).toLocaleString()} · ${item.id.slice(0, 8)}`).join(', ')}).`); else { setEditingId(''); setMessage('Cabinetul a fost actualizat.'); client.invalidateQueries({ queryKey: ['rooms'] }); } }, onError: error => setMessage(apiErrorMessage(error)) });
   return <section className="card">
-    <h2>Treatment rooms</h2>
+    <h2>Cabinete de tratament</h2>
     <label>Filtru sediu<select aria-label="Filtru sediu cabinete" value={roomSiteFilter} onChange={e => setRoomSiteFilter(e.target.value)}><option value="">Toate sediile</option>{locations.data?.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}</select></label>
     <form className="inline-form" onSubmit={e => { e.preventDefault(); submitCreate(); }}>
-      <input required placeholder="New room name" value={name} onChange={e => setName(e.target.value)} />
+      <input required placeholder="Numele noului cabinet" value={name} onChange={e => setName(e.target.value)} />
       <select aria-label="Sediul cabinetului" required value={locationId} onChange={e => setLocationId(e.target.value)}><option value="">Alege sediul</option>{locations.data?.filter(site => site.is_active).map(site => <option key={site.id} value={site.id}>{site.name}</option>)}</select>
-      <button disabled={create.isPending}>Create room</button>
+      <button disabled={create.isPending}>Creează cabinetul</button>
     </form>
     {message && <p className="notice-text" role="alert">{message}</p>}
     {query.isError && <ErrorState error={query.error} />}
@@ -402,7 +403,7 @@ export function Rooms() {
             <span><strong>{room.name}</strong> · {locations.data?.find(site => site.id === room.location_id)?.name ?? 'Sediu indisponibil'} · {room.is_active ? 'Activ' : 'Inactiv'}</span>
             <span>
               <button className="secondary" onClick={() => { setEditingId(room.id); setEditingName(room.name); setEditingLocationId(room.location_id ?? ''); }}>Editează</button>
-              <button className="secondary" onClick={() => update.mutate({ id: room.id, input: { is_active: !room.is_active } })}>{room.is_active ? 'Deactivate' : 'Activate'}</button>
+              <button className="secondary" onClick={() => update.mutate({ id: room.id, input: { is_active: !room.is_active } })}>{room.is_active ? 'Dezactivează' : 'Activează'}</button>
             </span>
           </>}
         </article>)
@@ -459,24 +460,24 @@ function MyLocationSettings() {
 function Setup({ user }: { user: User }) {
   const rooms = useQuery({ queryKey: ['rooms'], queryFn: listRooms });
   return <>
-    <header><div><p className="eyebrow">FIRST-RUN SETUP</p><h1>Clinic setup</h1></div></header>
+    <header><div><p className="eyebrow">CONFIGURARE INIȚIALĂ</p><h1>Configurare clinică</h1></div></header>
     <ClinicSettings />
     <ClinicLocations />
     <AvailabilitySettings />
     <Rooms />
     <FormTemplateEditor />
     <section className="card notice">
-      <h2>Next step</h2>
-      <p>{rooms.data?.length ? 'Invite your doctor, assistant, and receptionist from Staff.' : 'Create at least one active treatment room before booking appointments.'}</p>
-      <Link className="button" to="/staff">Open staff onboarding</Link>
+      <h2>Pasul următor</h2>
+      <p>{rooms.data?.length ? 'Invită medicul, asistentul și recepționerul din secțiunea Personal.' : 'Creează cel puțin un cabinet de tratament activ înainte de a face programări.'}</p>
+      <Link className="button" to="/staff">Deschide înrolarea personalului</Link>
     </section>
   </>;
 }
 
 export function InvitationLinkNotice({ link, onCopy }: { link: string; onCopy: () => void }) {
   return <div className="invite-link">
-    <label>New invitation link \u2014 copy now<input readOnly value={link} onFocus={e => e.currentTarget.select()} /></label>
-    <button onClick={onCopy}>Copy link</button>
+    <label>Link nou de invitație — copiază-l acum<input readOnly value={link} onFocus={e => e.currentTarget.select()} /></label>
+    <button onClick={onCopy}>Copiază linkul</button>
   </div>;
 }
 
@@ -489,7 +490,7 @@ export function StaffOnboarding() {
   const [message, setMessage] = useState('');
   const [inviteError, setInviteError] = useState('');
   const inviteLocked = useRef(false);
-  const invite = useMutation({ mutationFn: () => createInvitation(form), onSuccess: data => { setLatestInvitation(data); setForm({ email: '', full_name: '', role: 'doctor' }); setInviteError(''); setMessage('Invitation created. The secret is shown only now; copy it before leaving this page.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => { setInviteError(apiErrorMessage(error)); setMessage(''); } });
+  const invite = useMutation({ mutationFn: () => createInvitation(form), onSuccess: data => { setLatestInvitation(data); setForm({ email: '', full_name: '', role: 'doctor' }); setInviteError(''); setMessage('Invitația a fost creată. Secretul este afișat doar acum; copiază-l înainte de a părăsi pagina.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => { setInviteError(apiErrorMessage(error)); setMessage(''); } });
   const submitInvite = () => {
     if (inviteLocked.current) return;
     inviteLocked.current = true;
@@ -497,41 +498,41 @@ export function StaffOnboarding() {
     setMessage('');
     invite.mutate(undefined, { onSettled: () => { inviteLocked.current = false; } });
   };
-  const reissue = useMutation({ mutationFn: reissueInvitation, onSuccess: data => { setLatestInvitation(data); setMessage('Invitation reissued. The previous link is revoked; copy this new link now.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => setMessage(apiErrorMessage(error)) });
-  const revoke = useMutation({ mutationFn: revokeInvitation, onSuccess: () => { setMessage('Invitation revoked.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => setMessage(apiErrorMessage(error)) });
-  const deactivate = useMutation({ mutationFn: deactivateStaff, onSuccess: async data => { if (data.affected_appointments.length) setMessage(`Cannot deactivate ${data.staff.full_name}. Future appointments: ${data.affected_appointments.map(item => `${new Date(item.starts_at).toLocaleString()} (${item.id.slice(0, 8)})`).join(', ')}`); else { await client.invalidateQueries({ queryKey: ['staff'] }); setMessage('Staff member deactivated.'); } }, onError: error => setMessage(apiErrorMessage(error)) });
+  const reissue = useMutation({ mutationFn: reissueInvitation, onSuccess: data => { setLatestInvitation(data); setMessage('Invitația a fost reemisă. Linkul anterior este revocat; copiază acum noul link.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => setMessage(apiErrorMessage(error)) });
+  const revoke = useMutation({ mutationFn: revokeInvitation, onSuccess: () => { setMessage('Invitația a fost revocată.'); client.invalidateQueries({ queryKey: ['invitations'] }); }, onError: error => setMessage(apiErrorMessage(error)) });
+  const deactivate = useMutation({ mutationFn: deactivateStaff, onSuccess: async data => { if (data.affected_appointments.length) setMessage(`Nu se poate dezactiva ${data.staff.full_name}. Programări viitoare: ${data.affected_appointments.map(item => `${new Date(item.starts_at).toLocaleString()} (${item.id.slice(0, 8)})`).join(', ')}`); else { await client.invalidateQueries({ queryKey: ['staff'] }); setMessage('Membrul personalului a fost dezactivat.'); } }, onError: error => setMessage(apiErrorMessage(error)) });
   async function copyLink(invitation: Invitation) {
-    if (!invitation.invitation_url) { setMessage('The original link is no longer available. Reissue the invitation to create a new link.'); return; }
+    if (!invitation.invitation_url) { setMessage('Linkul original nu mai este disponibil. Reemite invitația pentru a crea un link nou.'); return; }
     const link = `${window.location.origin}${invitation.invitation_url}`;
-    try { await navigator.clipboard.writeText(link); setMessage('Invitation link copied. No email was sent.'); } catch { setMessage(`Clipboard unavailable. Select and copy this link manually: ${link}`); }
+    try { await navigator.clipboard.writeText(link); setMessage('Linkul invitației a fost copiat. Nu a fost trimis niciun email.'); } catch { setMessage(`Clipboardul nu este disponibil. Selectează și copiază manual acest link: ${link}`); }
   }
   return <>
-    <header><div><p className="eyebrow">PEOPLE & ACCESS</p><h1>Staff onboarding</h1></div></header>
+    <header><div><p className="eyebrow">PERSOANE ȘI ACCES</p><h1>Înrolarea personalului</h1></div></header>
     {message && <p className="notice-text" role="alert">{message}</p>}
     <section className="card">
-      <h2>Invite staff</h2>
-      <p className="muted">The link is single-use and expires after three days. The recipient chooses their own password.</p>
+      <h2>Invită personal</h2>
+      <p className="muted">Linkul se folosește o singură dată și expiră după trei zile. Destinatarul își alege singur parola.</p>
       <form className="grid two" onSubmit={e => { e.preventDefault(); submitInvite(); }}>
-        <label>Full name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label>
+        <label>Nume complet<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label>
         <label>Email<input required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label>
-        <label>Role<select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
-          <option value="doctor">Doctor</option>
-          <option value="assistant">Assistant</option>
-          <option value="reception">Receptionist</option>
+        <label>Rol<select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
+          <option value="doctor">Medic</option>
+          <option value="assistant">Asistent</option>
+          <option value="reception">Recepționer</option>
         </select></label>
-        <div>{inviteError && <p className="error" role="alert">{inviteError}</p>}<button disabled={invite.isPending}>{invite.isPending ? 'Creating invitation…' : 'Create invitation link'}</button></div>
+        <div>{inviteError && <p className="error" role="alert">{inviteError}</p>}<button disabled={invite.isPending}>{invite.isPending ? 'Se creează invitația…' : 'Creează linkul de invitație'}</button></div>
       </form>
       {latestInvitation?.invitation_url && <InvitationLinkNotice link={`${window.location.origin}${latestInvitation.invitation_url}`} onCopy={() => void copyLink(latestInvitation)} />}
-      <p className="muted">After reload, original invitation links cannot be retrieved. Use Reissue to generate a new link.</p>
+      <p className="muted">După reîncărcare, linkurile originale de invitație nu mai pot fi recuperate. Folosește Reemite pentru a genera un link nou.</p>
     </section>
     <section className="card">
-      <h2>Active and inactive staff</h2>
+      <h2>Personal activ și inactiv</h2>
       {staff.isError && <ErrorState error={staff.error} />}
-      {staff.data?.map(person => <article className="list-row" key={person.id}><span><Link to={`/staff/${person.id}`}><strong>{person.full_name}</strong></Link><br />{person.email} · {person.role} · {person.is_active ? 'Active' : 'Inactive'}</span>{person.is_active && !managementRoles.includes(person.role) && <button className="secondary" onClick={() => deactivate.mutate(person.id)}>Deactivate</button>}</article>)}
+      {staff.data?.map(person => <article className="list-row" key={person.id}><span><Link to={`/staff/${person.id}`}><strong>{person.full_name}</strong></Link><br />{person.email} · {roleLabel(person.role)} · {person.is_active ? 'Activ' : 'Inactiv'}</span>{person.is_active && !managementRoles.includes(person.role) && <button className="secondary" onClick={() => deactivate.mutate(person.id)}>Dezactivează</button>}</article>)}
     </section>
     <section className="card">
-      <h2>Invitation history</h2>
-      {invitations.data?.map(inv => <article className="list-row" key={inv.id}><span><strong>{inv.full_name}</strong> · {inv.role}<br /><span className="muted">{inv.accepted_at ? 'Accepted' : inv.revoked_at ? 'Revoked' : `Expires ${new Date(inv.expires_at).toLocaleString()}`}</span></span>{!inv.accepted_at && !inv.revoked_at && <><button className="secondary" onClick={() => reissue.mutate(inv.id)}>Reissue</button><button className="secondary" onClick={() => revoke.mutate(inv.id)}>Revoke</button></>}</article>)}
+      <h2>Istoric invitații</h2>
+      {invitations.data?.map(inv => <article className="list-row" key={inv.id}><span><strong>{inv.full_name}</strong> · {roleLabel(inv.role)}<br /><span className="muted">{inv.accepted_at ? 'Acceptată' : inv.revoked_at ? 'Revocată' : `Expiră ${new Date(inv.expires_at).toLocaleString()}`}</span></span>{!inv.accepted_at && !inv.revoked_at && <><button className="secondary" onClick={() => reissue.mutate(inv.id)}>Reemite</button><button className="secondary" onClick={() => revoke.mutate(inv.id)}>Revocă</button></>}</article>)}
     </section>
   </>;
 }
@@ -544,12 +545,12 @@ function InvitationAccept() {
   const mutation = useMutation({ mutationFn: () => acceptInvitation(token, password), onSuccess: () => setDone(true) });
   return <main className="auth">
     <form className="card" onSubmit={e => { e.preventDefault(); mutation.mutate(); }}>
-      <p className="eyebrow">DENTACARE INVITATION</p>
-      <h1>Activate staff account</h1>
-      {done ? <><p>Your account is active. You can now sign in.</p><Link className="button" to="/">Go to sign in</Link></> : <>
-        <label>Password<input required minLength={12} type="password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+      <p className="eyebrow">INVITAȚIE DENTACARE</p>
+      <h1>Activează contul de personal</h1>
+      {done ? <><p>Contul tău este activ. Te poți autentifica acum.</p><Link className="button" to="/">Mergi la autentificare</Link></> : <>
+        <label>Parolă<input required minLength={12} type="password" value={password} onChange={e => setPassword(e.target.value)} /></label>
         {mutation.isError && <ErrorState error={mutation.error} />}
-        <button disabled={mutation.isPending || !token}>Set password and activate</button>
+        <button disabled={mutation.isPending || !token}>Setează parola și activează</button>
       </>}
     </form>
   </main>;
@@ -560,18 +561,18 @@ export function Home({ user }: { user: User }) {
   const appointments = useQuery({ queryKey: ['appointments'], queryFn: () => listAppointments() });
   const clinic = useQuery({ queryKey: ['clinic'], queryFn: getClinic });
   // The greeting follows the clinic wall clock; until the clinic is known, fall back to a neutral greeting.
-  const greeting = clinic.data ? greetingForHour(clinicHour(clinic.data.timezone)) : 'Welcome';
+  const greeting = clinic.data ? greetingForHour(clinicHour(clinic.data.timezone)) : 'Bine ai venit';
   return <>
-    <header><div><p className="eyebrow">CLINIC OVERVIEW</p><h1>{greeting}, {user.full_name.split(' ')[0]}</h1></div></header>
+    <header><div><p className="eyebrow">PREZENTAREA CLINICII</p><h1>{greeting}, {user.full_name.split(' ')[0]}</h1></div></header>
     <section className="stats">
-      <div className="card"><span>Patients</span><strong>{count.isLoading ? '\u2014' : count.data}</strong></div>
-      <div className="card"><span>Appointments</span><strong>{appointments.isLoading ? '\u2014' : appointments.data?.length}</strong></div>
-      <div className="card"><span>Clinic</span><strong className="small">{clinic.data?.name ?? '\u2014'}</strong></div>
+      <div className="card"><span>Pacienți</span><strong>{count.isLoading ? '\u2014' : count.data}</strong></div>
+      <div className="card"><span>Programări</span><strong>{appointments.isLoading ? '\u2014' : appointments.data?.length}</strong></div>
+      <div className="card"><span>Clinică</span><strong className="small">{clinic.data?.name ?? '\u2014'}</strong></div>
     </section>
     {managementRoles.includes(user.role) && <section className="card notice">
-      <h2>Setup actions</h2>
-      <p>Configure the clinic timezone, add active rooms, and onboard staff before booking.</p>
-      <Link className="button" to="/setup">Open clinic setup</Link>
+      <h2>Acțiuni de configurare</h2>
+      <p>Configurează fusul orar al clinicii, adaugă cabinete active și înrolează personalul înainte de a face programări.</p>
+      <Link className="button" to="/setup">Deschide configurarea clinicii</Link>
     </section>}
   </>;
 }
@@ -587,7 +588,7 @@ export default function App() {
   if (location.pathname.startsWith('/campaigns/unsubscribe/')) return <PublicCampaignUnsubscribePage />;
   if (location.pathname === '/staff/invitations/accept') return <InvitationAccept />;
   if (/^\/portal(\/|$)/.test(location.pathname)) return <PortalApp />;
-  if (loading) return <main className="auth"><p>Loading session\u2026</p></main>;
+  if (loading) return <main className="auth"><p>Se încarcă sesiunea…</p></main>;
   if (!user) return <Auth onDone={() => me().then(setUser).catch(() => setUser(null))} />;
   const signOut = async () => { try { await logout(); } catch (error) { console.error('Server-side logout failed; local session was cleared.', error); } finally { setUser(null); navigate('/'); } };
   return <Layout user={user} onLogout={signOut}>

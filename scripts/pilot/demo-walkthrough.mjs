@@ -54,9 +54,9 @@ async function login(account, label) {
   page.on('response', response => { if (response.status() >= 400) summary.consoleErrors.push({ user: label, httpStatus: response.status(), method: response.request().method(), path: idPath(response.url()) }); });
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return page;
 }
 const navNames = async page => (await page.locator('aside nav a').allInnerTexts()).map(text => text.trim());
@@ -92,25 +92,25 @@ try {
   // ===================== RECEPȚIE =====================
   const reception = await login(creds.reception, 'reception'); activePage = reception;
   const receptionNav = await navNames(reception);
-  check('reception menu: patients, agenda, catalog, daily cash; no setup/staff', ['Patients', 'Appointments', 'Procedure catalog', 'Încasări zi'].every(n => receptionNav.includes(n)) && !receptionNav.includes('Clinic setup') && !receptionNav.includes('Staff'), { nav: receptionNav });
+  check('reception menu: patients, agenda, catalog, daily cash; no setup/staff', ['Pacienți', 'Programări', 'Catalog de proceduri', 'Încasări zi'].every(n => receptionNav.includes(n)) && !receptionNav.includes('Configurare clinică') && !receptionNav.includes('Personal'), { nav: receptionNav });
 
-  await reception.getByRole('link', { name: 'Appointments', exact: true }).click();
+  await reception.getByRole('link', { name: 'Programări', exact: true }).click();
   await reception.getByText('Ioana Exemplu').first().waitFor();
   const agenda = await mainText(reception);
   check('agenda today shows the three seeded visits at their clinic-zone hours', ['09:00', '11:00', '14:00', 'Ioana Exemplu', 'Andrei Model', 'Elena Test'].every(t => agenda.includes(t)), { hasIoana: agenda.includes('Ioana Exemplu') });
-  check('agenda shows both rooms and the visit statuses', /Cabinet Demo 2/.test(agenda) && /in progress/.test(agenda) && /confirmed/.test(agenda) && /scheduled/.test(agenda));
+  check('agenda shows both rooms and the visit statuses', /Cabinet Demo 2/.test(agenda) && /în desfășurare/.test(agenda) && /confirmată/.test(agenda) && /programată/.test(agenda));
   await shot(reception, 'reception-agenda');
 
   // New appointment in the UI (demo.md step): fixed far-future weekday, retried on conflict.
-  await reception.getByRole('button', { name: 'New appointment' }).click();
-  const form = reception.locator('form').filter({ has: reception.getByRole('heading', { name: 'New appointment' }) });
+  await reception.getByRole('button', { name: 'Programare nouă' }).click();
+  const form = reception.locator('form').filter({ has: reception.getByRole('heading', { name: 'Programare nouă' }) });
   await form.waitFor();
-  await form.getByLabel('Find patient').fill('Elena');
+  await form.getByLabel('Găsește pacientul').fill('Elena');
   const selects = form.locator('select'); // patient, doctor, assistant, room, DST (labels wrap the options)
   await selects.nth(0).selectOption({ label: 'Elena Test' });
   await selects.nth(1).selectOption({ index: 1 });
   await selects.nth(3).selectOption({ label: 'Cabinet Demo 2' });
-  await form.getByLabel('Appointment type').fill(`Control programat în ghid ${tag}`);
+  await form.getByLabel('Tipul programării').fill(`Control programat în ghid ${tag}`);
   // Pick a slot nobody uses (checked through the API), so the booking is one clean 201 and no conflict noise reaches the console.
   let slot = null;
   for (let ahead = 40; ahead < 200 && !slot; ahead++) {
@@ -121,10 +121,10 @@ try {
     if (hour) slot = `${dayText}T${hour}`;
   }
   check('a free clinic-local slot was found for the demo booking', Boolean(slot), { slot });
-  await form.getByLabel('Clinic-local start').fill(slot);
-  await form.getByLabel('Duration (minutes)').fill('30');
+  await form.getByLabel('Început (ora clinicii)').fill(slot);
+  await form.getByLabel('Durată (minute)').fill('30');
   const createdAppointment = respond(reception, 'POST', p => p === '/api/appointments');
-  await form.getByRole('button', { name: 'Create appointment' }).click();
+  await form.getByRole('button', { name: 'Creează programarea' }).click();
   const bookingResponse = await createdAppointment;
   const booked = { status: bookingResponse.status(), slot, body: await bookingResponse.json().catch(() => null) };
   check('reception books a new appointment in the UI', booked?.status === 201, { status: booked?.status, detail: booked?.body?.detail });
@@ -164,17 +164,17 @@ try {
   // ===================== MEDIC =====================
   const doctor = await login(creds.doctor, 'doctor'); activePage = doctor;
   const doctorNav = await navNames(doctor);
-  check('doctor menu has no daily cash, setup or staff', !doctorNav.includes('Încasări zi') && !doctorNav.includes('Clinic setup') && !doctorNav.includes('Staff'), { nav: doctorNav });
+  check('doctor menu has no daily cash, setup or staff', !doctorNav.includes('Încasări zi') && !doctorNav.includes('Configurare clinică') && !doctorNav.includes('Personal'), { nav: doctorNav });
 
   // Visit with a measured procedure created by the seed: opened, not started by opening.
   await doctor.goto(`${web}/appointments/${visitIoana.id}/visit`, { waitUntil: 'domcontentloaded' });
-  await doctor.getByRole('heading', { name: 'Performed procedures', exact: true }).waitFor();
+  await doctor.getByRole('heading', { name: 'Manopere efectuate', exact: true }).waitFor();
   await doctor.locator('article.procedure-card').first().waitFor();
   await doctor.getByText('Servicii efectuate la vizită').waitFor();
   const visitText = await mainText(doctor);
   check('visit shows the completed REST-DEMO on 16 with the price snapshot and a recorded active time',
-    /REST-DEMO/.test(visitText) && /FDI 16/.test(visitText) && /400\.00 RON/.test(visitText) && !/No active time recorded yet/.test(visitText), { text: visitText.slice(0, 400) });
-  check('completed procedure did not close the visit (still in progress, closing is separate)', /in progress/.test(visitText) && (await doctor.getByRole('button', { name: 'Close visit' }).count()) === 1);
+    /REST-DEMO/.test(visitText) && /FDI 16/.test(visitText) && /400\.00 RON/.test(visitText) && !/Încă nu s-a înregistrat timp activ/.test(visitText), { text: visitText.slice(0, 400) });
+  check('completed procedure did not close the visit (still in progress, closing is separate)', /în desfășurare/.test(visitText) && (await doctor.getByRole('button', { name: 'Închide vizita' }).count()) === 1);
   await shot(doctor, 'doctor-visit');
 
   // Odontogram: seeded finding on 16 and missing teeth.
@@ -191,23 +191,23 @@ try {
   await doctor.locator('.patient-odontogram [data-tooth-id="36"]').waitFor();
   const procsBefore = (await doctorApi.call('GET', `/performed-procedures?patient_id=${elena.id}&limit=200`)).body.length;
   await doctor.locator('.patient-odontogram [data-tooth-id="36"]').click();
-  await doctor.getByRole('button', { name: 'Add performed procedure for this tooth' }).click();
-  const entry = doctor.getByRole('region', { name: 'Add procedure for selected tooth' });
-  await entry.getByLabel('Procedure visit').locator(`option[value="${visitElena.id}"]`).waitFor({ state: 'attached' });
-  await entry.getByLabel('Procedure visit').selectOption(visitElena.id);
+  await doctor.getByRole('button', { name: 'Adaugă manoperă efectuată pentru acest dinte' }).click();
+  const entry = doctor.getByRole('region', { name: 'Adaugă manoperă pentru dintele selectat' });
+  await entry.getByLabel('Vizita manoperei').locator(`option[value="${visitElena.id}"]`).waitFor({ state: 'attached' });
+  await entry.getByLabel('Vizita manoperei').selectOption(visitElena.id);
   const procForm = entry.locator('form.t07-procedure-form');
-  await procForm.getByLabel('Procedure from active catalog').selectOption({ label: 'PROF-DEMO · Igienizare demonstrativă · 250.00 RON' });
-  check('tooth 36 is preselected from the odontogram', await procForm.getByLabel('Procedure tooth').inputValue() === '36');
+  await procForm.getByLabel('Procedură din catalogul activ').selectOption({ label: 'PROF-DEMO · Igienizare demonstrativă · 250.00 RON' });
+  check('tooth 36 is preselected from the odontogram', await procForm.getByLabel('Dintele manoperei').inputValue() === '36');
   const note = `Igienizare ghid ${tag}`;
-  await procForm.getByLabel('Procedure notes (optional)').fill(note);
+  await procForm.getByLabel('Note manoperă (opțional)').fill(note);
   const created = respond(doctor, 'POST', p => p === '/api/performed-procedures');
-  await procForm.getByRole('button', { name: 'Save procedure' }).click();
+  await procForm.getByRole('button', { name: 'Salvează manopera' }).click();
   const procedure = await (await created).json();
   check('procedure from the tooth is saved pending, no timer started', procedure.status === 'pending' && procedure.tooth_fdi === '36' && (await doctorApi.call('GET', `/performed-procedures/${procedure.id}/segments`)).body.length === 0);
   await doctor.goto(`${web}/appointments/${visitElena.id}/visit`, { waitUntil: 'domcontentloaded' });
   const card = doctor.locator('article.procedure-card').filter({ hasText: note });
   await card.waitFor();
-  for (const [transition, label, expected] of [['start', 'Start', 'running'], ['pause', 'Pause', 'paused'], ['resume', 'Resume', 'running'], ['complete', 'Complete', 'completed']]) {
+  for (const [transition, label, expected] of [['start', 'Pornește', 'running'], ['pause', 'Pauză', 'paused'], ['resume', 'Reia', 'running'], ['complete', 'Finalizează', 'completed']]) {
     const r = respond(doctor, 'POST', p => p.endsWith(`/performed-procedures/${procedure.id}/${transition}`));
     await card.getByRole('button', { name: label, exact: true }).click();
     const response = await r;
@@ -267,22 +267,22 @@ try {
   // The two known UX defects: unknown patient, favicon.
   const missing = await doctor.goto(`${web}/patients/00000000-0000-4000-8000-000000000000`, { waitUntil: 'domcontentloaded' });
   await doctor.getByRole('alert').filter({ hasText: 'Pacient inexistent sau fără acces' }).waitFor({ timeout: 8000 });
-  check('unknown/foreign patient id shows the clear message quickly, not "Loading patient"', !(await mainText(doctor)).includes('Loading patient') && missing.status() === 200);
+  check('unknown/foreign patient id shows the clear message quickly, not "Se încarcă pacientul"', !(await mainText(doctor)).includes('Se încarcă pacientul') && missing.status() === 200);
   check('favicon is linked and served', (await doctor.locator('link[rel="icon"]').count()) === 1 && (await doctor.request.get(`${web}/favicon.svg`)).status() === 200);
 
   // ===================== MANAGER =====================
   const manager = await login(creds.manager, 'manager'); activePage = manager;
   const managerNav = await navNames(manager);
-  check('manager menu includes setup, staff, catalog and daily cash', ['Clinic setup', 'Staff', 'Procedure catalog', 'Încasări zi'].every(n => managerNav.includes(n)), { nav: managerNav });
-  await manager.getByRole('link', { name: 'Clinic setup', exact: true }).click();
-  await manager.getByRole('heading', { name: 'Clinic setup' }).waitFor();
-  await manager.getByRole('heading', { name: 'Treatment rooms' }).waitFor();
-  await manager.getByRole('button', { name: 'Rename' }).first().waitFor();
-  await manager.getByText('Clinic timezone: Europe/Bucharest').first().waitFor();
+  check('manager menu includes setup, staff, catalog and daily cash', ['Configurare clinică', 'Personal', 'Catalog de proceduri', 'Încasări zi'].every(n => managerNav.includes(n)), { nav: managerNav });
+  await manager.getByRole('link', { name: 'Configurare clinică', exact: true }).click();
+  await manager.getByRole('heading', { name: 'Configurare clinică' }).waitFor();
+  await manager.getByRole('heading', { name: 'Cabinete de tratament' }).waitFor();
+  await manager.locator('.list article', { hasText: 'Cabinet Demo 2' }).first().waitFor(); // UI-POLISH copy: was the English 'Rename' button; 'Editează' also exists on the Sedii list, so wait for the room itself
+  await manager.getByText('Fusul orar al clinicii: Europe/Bucharest').first().waitFor();
   const setup = await mainText(manager);
-  check('setup shows the clinic zone, both rooms and working hours', /Europe\/Bucharest/.test(setup) && /Cabinet Demo 1/.test(setup) && /Cabinet Demo 2/.test(setup) && /Working hours/.test(setup));
-  await manager.getByRole('link', { name: 'Procedure catalog', exact: true }).click();
-  await manager.getByRole('heading', { name: 'Procedure catalog' }).waitFor();
+  check('setup shows the clinic zone, both rooms and working hours', /Europe\/Bucharest/.test(setup) && /Cabinet Demo 1/.test(setup) && /Cabinet Demo 2/.test(setup) && /Program de lucru/.test(setup));
+  await manager.getByRole('link', { name: 'Catalog de proceduri', exact: true }).click();
+  await manager.getByRole('heading', { name: 'Catalog de proceduri' }).waitFor();
   await manager.getByText('REST-DEMO').first().waitFor();
   const catalogText = await mainText(manager);
   check('catalog lists the three demo services with prices', ['CONS-DEMO', 'PROF-DEMO', 'REST-DEMO'].every(c => catalogText.includes(c)) && /400\.00/.test(catalogText));
@@ -323,9 +323,9 @@ try {
   await manager.goto(`${web}/staff`, { waitUntil: 'domcontentloaded' });
   const memberRow = manager.locator('article.list-row', { hasText: member.email });
   await memberRow.waitFor();
-  await memberRow.getByRole('button', { name: 'Deactivate' }).click();
-  await manager.getByText('Staff member deactivated.').waitFor();
-  check('manager deactivates the member from the staff list', (await memberRow.innerText()).includes('Inactive'));
+  await memberRow.getByRole('button', { name: 'Dezactivează' }).click();
+  await manager.getByText('Membrul personalului a fost dezactivat.').waitFor();
+  check('manager deactivates the member from the staff list', (await memberRow.innerText()).includes('Inactiv'));
   const refusedContext = await browser.newContext({ viewport: { width: 1360, height: 950 }, timezoneId: BROWSER_TZ, locale: 'ro-RO' });
   contexts.push(refusedContext);
   const refusedPage = await refusedContext.newPage();
@@ -334,10 +334,10 @@ try {
   refusedPage.on('response', response => { if (response.status() >= 400) summary.consoleErrors.push({ user: 'member-refused', httpStatus: response.status(), method: response.request().method(), path: idPath(response.url()) }); });
   await refusedPage.goto(web, { waitUntil: 'domcontentloaded' });
   await refusedPage.getByLabel('Email').fill(member.email);
-  await refusedPage.getByLabel('Password').fill(member.password);
-  await refusedPage.getByRole('button', { name: 'Sign in' }).click();
+  await refusedPage.getByLabel('Parolă').fill(member.password);
+  await refusedPage.getByRole('button', { name: 'Autentificare' }).click();
   await refusedPage.getByRole('alert').waitFor();
-  check('a deactivated member cannot sign in (clear refusal, no menu)', (await refusedPage.getByRole('alert').innerText()).includes('Invalid email or password') && (await refusedPage.getByRole('link', { name: 'Patients', exact: true }).count()) === 0);
+  check('a deactivated member cannot sign in (clear refusal, no menu)', (await refusedPage.getByRole('alert').innerText()).includes('Invalid email or password') && (await refusedPage.getByRole('link', { name: 'Pacienți', exact: true }).count()) === 0);
   await manager.goto(`${web}/staff/${memberId}`, { waitUntil: 'domcontentloaded' });
   await manager.getByRole('heading', { level: 1, name: `Asistent Demo ${tag}` }).waitFor();
   await manager.getByRole('button', { name: 'Reactivează' }).click();
@@ -348,21 +348,21 @@ try {
   check('manager reactivates the member (200)', (await reactivated).status() === 200);
   await manager.getByRole('status').filter({ hasText: 'a fost reactivat' }).waitFor();
   const memberPage = await login(member, 'member');
-  check('after reactivation the member signs in again (new login)', (await memberPage.getByRole('link', { name: 'Patients', exact: true }).count()) === 1);
+  check('after reactivation the member signs in again (new login)', (await memberPage.getByRole('link', { name: 'Pacienți', exact: true }).count()) === 1);
   await shot(manager, 'manager-staff-reactivated');
 
   // ===================== MANAGER + MEDIC: "tooth required" service =====================
   await manager.goto(`${web}/procedures`, { waitUntil: 'domcontentloaded' });
-  await manager.getByRole('button', { name: 'New procedure', exact: true }).click();
+  await manager.getByRole('button', { name: 'Procedură nouă', exact: true }).click();
   const catalogForm = manager.locator('form', { hasText: 'Localizări permise' });
   check('catalog form offers allowed locations, default "any"', (await catalogForm.getByLabel('Localizări permise').inputValue()) === 'any');
   const toothCode = `GHID-EXT-${tag}`;
-  await catalogForm.getByLabel('Code').fill(toothCode);
-  await catalogForm.getByLabel('Name').fill(`Extracție ghid ${tag}`);
-  await catalogForm.getByLabel('Base price').fill('300.00');
+  await catalogForm.getByLabel('Cod').fill(toothCode);
+  await catalogForm.getByLabel('Denumire').fill(`Extracție ghid ${tag}`);
+  await catalogForm.getByLabel('Preț de bază').fill('300.00');
   await catalogForm.getByLabel('Localizări permise').selectOption('tooth');
   const catalogCreated = respond(manager, 'POST', p => p === '/api/procedures');
-  await catalogForm.getByRole('button', { name: 'Save procedure' }).click();
+  await catalogForm.getByRole('button', { name: 'Salvează procedura' }).click();
   const toothService = await (await catalogCreated).json();
   check('manager creates a service that requires a tooth', toothService.allowed_location === 'tooth' && toothService.code === toothCode, { allowed: toothService.allowed_location });
   await manager.locator('article.list-row', { hasText: toothCode }).getByText('dinte obligatoriu').waitFor();
@@ -371,13 +371,13 @@ try {
   await visitForm.waitFor();
   let procedurePosts = 0;
   doctor.on('request', req => { if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/performed-procedures') procedurePosts += 1; });
-  await visitForm.getByLabel('Procedure from active catalog').selectOption(toothService.id);
-  const save = visitForm.getByRole('button', { name: 'Save procedure' });
+  await visitForm.getByLabel('Procedură din catalogul activ').selectOption(toothService.id);
+  const save = visitForm.getByRole('button', { name: 'Salvează manopera' });
   check('the doctor cannot save the service without a tooth (button disabled, rule shown, nothing sent)',
-    (await save.isDisabled()) && (await visitForm.locator('[role="note"][aria-label="Location rule"]').innerText()).includes('cere un dinte FDI') && procedurePosts === 0);
+    (await save.isDisabled()) && (await visitForm.locator('[role="note"][aria-label="Regula de localizare"]').innerText()).includes('cere un dinte FDI') && procedurePosts === 0);
   const refusal = await doctorApi.call('POST', '/performed-procedures', { appointment_id: visitElena.id, procedure_catalog_id: toothService.id });
   check('the server also refuses it without a tooth (422)', refusal.status === 422, { status: refusal.status });
-  await visitForm.getByLabel('Procedure tooth').selectOption('16');
+  await visitForm.getByLabel('Dintele manoperei').selectOption('16');
   const savedWithTooth = respond(doctor, 'POST', p => p === '/api/performed-procedures');
   await save.click();
   const savedResponse = await savedWithTooth;

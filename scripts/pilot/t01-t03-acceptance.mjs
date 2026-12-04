@@ -69,13 +69,13 @@ async function openContext(label) {
 async function signIn(page, account) {
   await page.goto(web, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Parolă').fill(account.password);
+  await page.getByRole('button', { name: 'Autentificare' }).click();
 }
 async function login(account, label) {
   const { context, page } = await openContext(label);
   await signIn(page, account);
-  await page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   return { context, page };
 }
 
@@ -101,15 +101,15 @@ try {
   await mpage.goto(`${web}/staff`, { waitUntil: 'domcontentloaded' });
   const row = mpage.locator('article.list-row', { hasText: member.email });
   await row.waitFor();
-  await row.getByRole('button', { name: 'Deactivate' }).click();
-  await mpage.getByText('Staff member deactivated.').waitFor();
-  check('manager deactivated the member from the staff list', await row.innerText().then(text => text.includes('Inactive')));
+  await row.getByRole('button', { name: 'Dezactivează' }).click();
+  await mpage.getByText('Membrul personalului a fost dezactivat.').waitFor();
+  check('manager deactivated the member from the staff list', await row.innerText().then(text => text.includes('Inactiv')));
 
   const refused = await openContext('member'); activePage = refused.page;
   await signIn(refused.page, member);
   await refused.page.getByRole('alert').waitFor();
   check('deactivated member: browser login refused', (await refused.page.getByRole('alert').innerText()).includes('Invalid email or password')
-    && await refused.page.getByRole('link', { name: 'Patients', exact: true }).count() === 0);
+    && await refused.page.getByRole('link', { name: 'Pacienți', exact: true }).count() === 0);
   check('deactivated member: old access token rejected', (await apiCall(oldSession.tokens.access_token, 'GET', '/auth/me')).status === 401);
 
   activePage = mpage;
@@ -129,7 +129,7 @@ try {
   await mpage.getByRole('heading', { level: 1, name: `Asistent Fictiv ${tag}` }).waitFor();
   const detailText = await mpage.locator('main').innerText();
   const historyItems = await mpage.locator('section.card', { hasText: 'Istoric cont' }).locator('li').allInnerTexts();
-  check('after reload: member active, no reactivate button', detailText.includes('Active') && await mpage.getByRole('button', { name: 'Reactivează' }).count() === 0);
+  check('after reload: member active, no reactivate button', detailText.includes('Activ') && await mpage.getByRole('button', { name: 'Reactivează' }).count() === 0);
   check('history shows reactivation and deactivation by the manager', historyItems.length >= 2 && historyItems[0].startsWith('Reactivat') && historyItems[1].startsWith('Dezactivat')
     && historyItems.slice(0, 2).every(item => item.includes(creds.manager.name)), { history: historyItems.map(item => item.split(' · ')[0]) });
   await shot(mpage, 'staff-reactivated');
@@ -140,22 +140,22 @@ try {
   check('doctor cannot reactivate (403)', (await doctorApi('POST', `/staff/${memberId}/reactivate`)).status === 403);
   const relog = await openContext('member-again'); activePage = relog.page;
   await signIn(relog.page, member);
-  await relog.page.getByRole('link', { name: 'Patients', exact: true }).waitFor();
+  await relog.page.getByRole('link', { name: 'Pacienți', exact: true }).waitFor();
   check('reactivated member signs in again in the browser', true);
 
   // ---------------- (b) Allowed locations ----------------
   activePage = mpage;
   const extCode = `T03-EXT-${tag}`;
   await mpage.goto(`${web}/procedures`, { waitUntil: 'domcontentloaded' });
-  await mpage.getByRole('button', { name: 'New procedure', exact: true }).click();
+  await mpage.getByRole('button', { name: 'Procedură nouă', exact: true }).click();
   const catalogForm = mpage.locator('form', { hasText: 'Localizări permise' });
   check('catalog form offers allowed locations, default "any"', await catalogForm.getByLabel('Localizări permise').inputValue() === 'any');
-  await catalogForm.getByLabel('Code').fill(extCode);
-  await catalogForm.getByLabel('Name').fill(`Extracție fictivă ${tag}`);
-  await catalogForm.getByLabel('Base price').fill('300.00');
+  await catalogForm.getByLabel('Cod').fill(extCode);
+  await catalogForm.getByLabel('Denumire').fill(`Extracție fictivă ${tag}`);
+  await catalogForm.getByLabel('Preț de bază').fill('300.00');
   await catalogForm.getByLabel('Localizări permise').selectOption('tooth');
   const created = mpage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/procedures');
-  await catalogForm.getByRole('button', { name: 'Save procedure' }).click();
+  await catalogForm.getByRole('button', { name: 'Salvează procedura' }).click();
   const ext = await (await created).json();
   check('manager created a "dinte obligatoriu" service in the UI', ext.allowed_location === 'tooth' && ext.code === extCode, { allowed_location: ext.allowed_location });
   await mpage.locator('article.list-row', { hasText: extCode }).getByText('dinte obligatoriu').waitFor();
@@ -184,24 +184,24 @@ try {
   const visitForm = dpage.locator('form.t07-procedure-form');
   await visitForm.waitFor();
   const postsBefore = summary.network.procedurePosts;
-  await visitForm.getByLabel('Procedure from active catalog').selectOption(ext.id);
-  const save = visitForm.getByRole('button', { name: 'Save procedure' });
-  const ruleNote = visitForm.locator('[role="note"][aria-label="Location rule"]');
+  await visitForm.getByLabel('Procedură din catalogul activ').selectOption(ext.id);
+  const save = visitForm.getByRole('button', { name: 'Salvează manopera' });
+  const ruleNote = visitForm.locator('[role="note"][aria-label="Regula de localizare"]');
   check('visit path: Save disabled for tooth-required service without a tooth', await save.isDisabled());
   check('visit path: rule message shown', (await ruleNote.count()) === 1 && (await ruleNote.innerText()).includes('cere un dinte FDI'));
-  check('visit path: "No tooth" option disabled', await optionDisabled(visitForm.getByLabel('Procedure tooth').locator('option[value=""]')));
+  check('visit path: "No tooth" option disabled', await optionDisabled(visitForm.getByLabel('Dintele manoperei').locator('option[value=""]')));
   await shot(dpage, 'visit-tooth-required-blocked');
   check('visit path: nothing was sent', summary.network.procedurePosts === postsBefore);
-  await visitForm.getByLabel('Procedure tooth').selectOption('16');
+  await visitForm.getByLabel('Dintele manoperei').selectOption('16');
   const extCreate = dpage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures');
   await save.click();
   const extSaved = await extCreate;
   check('visit path: with tooth 16 the service saves', extSaved.status() === 201 && (await extSaved.json()).tooth_fdi === '16');
 
   // Existing service, unchanged behaviour: saves without a tooth.
-  await visitForm.getByLabel('Procedure from active catalog').selectOption(legacy.id);
-  check('existing service: tooth stays optional', !(await visitForm.getByLabel('Procedure tooth').isDisabled()) && !(await save.isDisabled())
-    && await visitForm.locator('[role="note"][aria-label="Location rule"]').count() === 0);
+  await visitForm.getByLabel('Procedură din catalogul activ').selectOption(legacy.id);
+  check('existing service: tooth stays optional', !(await visitForm.getByLabel('Dintele manoperei').isDisabled()) && !(await save.isDisabled())
+    && await visitForm.locator('[role="note"][aria-label="Regula de localizare"]').count() === 0);
   const legacyCreate = dpage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures');
   await save.click();
   const legacySaved = await legacyCreate;
@@ -210,19 +210,19 @@ try {
   // T07 path 2: tooth → procedure (patient record odontogram).
   await dpage.goto(`${web}/patients/${patient.id}`, { waitUntil: 'domcontentloaded' });
   await dpage.locator('[data-tooth-id="16"]').click();
-  await dpage.getByRole('button', { name: 'Add performed procedure for this tooth' }).click();
-  const entry = dpage.getByRole('region', { name: 'Add procedure for selected tooth' });
-  await entry.getByLabel('Procedure visit').selectOption(visit.body.id);
+  await dpage.getByRole('button', { name: 'Adaugă manoperă efectuată pentru acest dinte' }).click();
+  const entry = dpage.getByRole('region', { name: 'Adaugă manoperă pentru dintele selectat' });
+  await entry.getByLabel('Vizita manoperei').selectOption(visit.body.id);
   const toothForm = entry.locator('form.t07-procedure-form');
   await toothForm.waitFor();
-  const procedureSelect = toothForm.getByLabel('Procedure from active catalog');
-  check('tooth path: tooth 16 preselected', await toothForm.getByLabel('Procedure tooth').inputValue() === '16');
+  const procedureSelect = toothForm.getByLabel('Procedură din catalogul activ');
+  check('tooth path: tooth 16 preselected', await toothForm.getByLabel('Dintele manoperei').inputValue() === '16');
   check('tooth path: "fără dinte" service is not offered', await optionDisabled(procedureSelect.locator(`option[value="${noTooth.body.id}"]`)));
   await procedureSelect.selectOption(ext.id);
-  check('tooth path: "No tooth" cannot be chosen for the tooth-required service', await optionDisabled(toothForm.getByLabel('Procedure tooth').locator('option[value=""]'))
-    && !(await toothForm.getByRole('button', { name: 'Save procedure' }).isDisabled()));
+  check('tooth path: "No tooth" cannot be chosen for the tooth-required service', await optionDisabled(toothForm.getByLabel('Dintele manoperei').locator('option[value=""]'))
+    && !(await toothForm.getByRole('button', { name: 'Salvează manopera' }).isDisabled()));
   const toothCreate = dpage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/performed-procedures');
-  await toothForm.getByRole('button', { name: 'Save procedure' }).click();
+  await toothForm.getByRole('button', { name: 'Salvează manopera' }).click();
   const toothSaved = await toothCreate;
   check('tooth path: saved with tooth 16', toothSaved.status() === 201 && (await toothSaved.json()).tooth_fdi === '16');
   const forcedNoTooth = await doctorApi('POST', '/performed-procedures', { appointment_id: visit.body.id, procedure_catalog_id: noTooth.body.id, tooth_fdi: '16' });

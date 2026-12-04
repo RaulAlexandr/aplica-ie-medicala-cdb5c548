@@ -57,7 +57,7 @@ function deferred<T>() {
 }
 async function waitForForm(renderer: TestRenderer.ReactTestRenderer) {
   for (let i = 0; i < 30; i += 1) {
-    if (renderer.root.findAllByProps({ 'aria-label': 'Procedure tooth' }).length) return;
+    if (renderer.root.findAllByProps({ 'aria-label': 'Dintele manoperei' }).length) return;
     await act(async () => { await flush(); });
   }
   throw new Error('Shared performed-procedure form did not load');
@@ -100,17 +100,17 @@ describe('tooth-to-procedure entry', () => {
     expect(clientApi.listAppointments).toHaveBeenCalledWith({ patient_search: searchTerm });
     expect(renderer.root.findAllByType('form')).toHaveLength(0);
     expect(create).not.toHaveBeenCalled();
-    select(renderer, 'Procedure visit', appointment.id);
+    select(renderer, 'Vizita manoperei', appointment.id);
     await waitForForm(renderer);
 
     expect(clientApi.getAppointment).toHaveBeenCalledWith(appointment.id);
     expect(text(renderer.root).includes('Mara Patient')).toBe(true);
     expect(text(renderer.root).includes('Consultation')).toBe(true);
-    expect(renderer.root.findByProps({ 'aria-label': 'Procedure tooth' }).props.value).toBe('17');
+    expect(renderer.root.findByProps({ 'aria-label': 'Dintele manoperei' }).props.value).toBe('17');
     expect(renderer.root.findByType('form').findAllByType('select')[0].props.value).toBe('');
     setFormSelect(renderer, 0, catalogItem.id);
-    const occlusal = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Occlusal');
-    const mesial = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Mesial');
+    const occlusal = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Ocluzală');
+    const mesial = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Mezială');
     expect(occlusal).toBeDefined();
     expect(mesial).toBeDefined();
     check(occlusal!.findByType('input'));
@@ -140,8 +140,8 @@ describe('tooth-to-procedure entry', () => {
     const create = vi.spyOn(clinicalApi, 'createPerformedProcedure').mockResolvedValue(createdProcedure);
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(tree(queryClient(), { appointmentId: foreignAppointment.id })); await flush(); });
-    await until(() => text(renderer.root).includes('belongs to another patient'), 'the foreign-visit error');
-    expect(text(renderer.root).includes('belongs to another patient')).toBe(true);
+    await until(() => text(renderer.root).includes('aparține altui pacient'), 'the foreign-visit error');
+    expect(text(renderer.root).includes('aparține altui pacient')).toBe(true);
     expect(renderer.root.findAllByType('form')).toHaveLength(0);
     expect(listProcedures).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
@@ -154,8 +154,8 @@ describe('tooth-to-procedure entry', () => {
     const closedCreate = vi.spyOn(clinicalApi, 'createPerformedProcedure').mockResolvedValue(createdProcedure);
     const closedClient = queryClient();
     await act(async () => { renderer = TestRenderer.create(tree(closedClient, { appointmentId: appointment.id })); await flush(); });
-    await until(() => text(renderer.root).includes('cannot receive a new procedure'), 'the closed-visit error');
-    expect(text(renderer.root).includes('cannot receive a new procedure')).toBe(true);
+    await until(() => text(renderer.root).includes('nu poate primi o manoperă nouă'), 'the closed-visit error');
+    expect(text(renderer.root).includes('nu poate primi o manoperă nouă')).toBe(true);
     expect(renderer.root.findAllByType('form')).toHaveLength(0);
     expect(closedCreate).not.toHaveBeenCalled();
   });
@@ -171,13 +171,13 @@ describe('tooth-to-procedure entry', () => {
     await act(async () => { renderer = TestRenderer.create(tree(client, { appointmentId: appointment.id })); await flush(); });
     await waitForForm(renderer);
     setFormSelect(renderer, 0, catalogItem.id);
-    check(renderer.root.findAllByType('label').find(label => text(label).trim() === 'Occlusal')!.findByType('input'));
+    check(renderer.root.findAllByType('label').find(label => text(label).trim() === 'Ocluzală')!.findByType('input'));
     setText(renderer, renderer.root.findByType('textarea'), 'Unsaved clinical draft');
     const refetch = client.refetchQueries({ queryKey: ['appointment', appointment.id], type: 'active' });
     await act(async () => { await flush(); });
 
     const pendingForm = renderer.root.findByType('form');
-    expect(renderer.root.findByProps({ 'aria-label': 'Procedure tooth' }).props.value).toBe('17');
+    expect(renderer.root.findByProps({ 'aria-label': 'Dintele manoperei' }).props.value).toBe('17');
     expect(pendingForm.findAllByType('select')[0].props.value).toBe(catalogItem.id);
     expect(pendingForm.findByType('textarea').props.value).toBe('Unsaved clinical draft');
     expect(pendingForm.findAllByType('button')[0].props.disabled).toBe(true);
@@ -200,8 +200,8 @@ describe('tooth-to-procedure entry', () => {
   });
 
   it.each([
-    ['closed', { ...appointment, status: 'completed' }, 'cannot receive a new procedure'],
-    ['foreign', { ...appointment, patient_id: 'patient-other', appointment_type: 'Foreign visit' }, 'belongs to another patient'],
+    ['closed', { ...appointment, status: 'completed' }, 'nu poate primi o manoperă nouă'],
+    ['foreign', { ...appointment, patient_id: 'patient-other', appointment_type: 'Foreign visit' }, 'aparține altui pacient'],
   ] as const)('keeps the draft but blocks saving after refetch reports a %s visit', async (_kind, changedAppointment, errorText) => {
     const client = queryClient();
     const nextAppointment = deferred<Appointment>();
@@ -249,7 +249,7 @@ describe('tooth-to-procedure entry', () => {
     expect(renderer.root.findByType('form').findAllByType('button')[0].props.disabled).toBe(true);
     await act(async () => { renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }); });
     expect(create).not.toHaveBeenCalled();
-    const retry = renderer.root.findAllByType('button').find(button => text(button) === 'Retry visit verification');
+    const retry = renderer.root.findAllByType('button').find(button => text(button) === 'Reîncearcă verificarea vizitei');
     expect(retry).toBeDefined();
     await act(async () => { retry!.props.onClick(); await flush(); });
     await waitForSaveEnabled(renderer);
@@ -274,13 +274,13 @@ describe('tooth-to-procedure entry', () => {
     await act(async () => { renderer = TestRenderer.create(tree(queryClient(), { appointmentId: appointment.id })); await flush(); });
     await waitForForm(renderer);
     setFormSelect(renderer, 0, catalogItem.id);
-    const occlusal = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Occlusal');
+    const occlusal = renderer.root.findAllByType('label').find(label => text(label).trim() === 'Ocluzală');
     check(occlusal!.findByType('input'));
     setText(renderer, renderer.root.findByType('textarea'), 'Keep this note');
     await act(async () => { renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }); await flush(); });
 
     expect(create).toHaveBeenCalledTimes(1);
-    expect(renderer.root.findByProps({ 'aria-label': 'Procedure tooth' }).props.value).toBe('17');
+    expect(renderer.root.findByProps({ 'aria-label': 'Dintele manoperei' }).props.value).toBe('17');
     expect(renderer.root.findByType('form').findAllByType('select')[0].props.value).toBe(catalogItem.id);
     expect(renderer.root.findAllByType('input').some(input => input.props.checked)).toBe(true);
     expect(renderer.root.findByType('textarea').props.value).toBe('Keep this note');
@@ -317,7 +317,7 @@ describe('tooth-to-procedure entry', () => {
     await until(() => text(renderer.root).includes('Patient B'), "patient B's panel");
     expect(text(renderer.root).includes('Patient B')).toBe(true);
     await waitForForm(renderer);
-    expect(renderer.root.findByProps({ 'aria-label': 'Procedure tooth' }).props.value).toBe('16');
+    expect(renderer.root.findByProps({ 'aria-label': 'Dintele manoperei' }).props.value).toBe('16');
     const savedForA = { ...createdProcedure, appointment_id: appointment.id, patient_id: appointment.patient_id };
     await act(async () => { resolveCreate(savedForA); await flush(); });
     await until(() => client.getQueryData<VisitSummary>(['visit-summary', appointment.id])?.performed_procedures.length === 1, "A's cached summary");

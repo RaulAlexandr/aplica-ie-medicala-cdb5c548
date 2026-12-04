@@ -25,23 +25,23 @@ describe('calendar timezone and permissions', () => {
     expect(clinicTime('2027-01-04T23:30:00Z', 'America/Los_Angeles')).toBe('15:30');
   });
   it('rejects nonexistent and ambiguous times and resolves both Bucharest occurrences', () => {
-    expect(() => clinicLocalToUtc('2027-03-28T03:30', 'Europe/Bucharest')).toThrow(/does not exist/);
-    expect(() => clinicLocalToUtc('2027-10-31T03:30', 'Europe/Bucharest')).toThrow(/ambiguous/);
+    expect(() => clinicLocalToUtc('2027-03-28T03:30', 'Europe/Bucharest')).toThrow(/nu există/);
+    expect(() => clinicLocalToUtc('2027-10-31T03:30', 'Europe/Bucharest')).toThrow(/ambiguă/);
     expect(clinicLocalToUtc('2027-10-31T03:30', 'Europe/Bucharest', 0)).toBe('2027-10-31T00:30:00.000Z');
     expect(clinicLocalToUtc('2027-10-31T03:30', 'Europe/Bucharest', 1)).toBe('2027-10-31T01:30:00.000Z');
     expect(clinicLocalToUtc('2027-02-10T10:15', 'Europe/Bucharest', 1)).toBe('2027-02-10T08:15:00.000Z');
   });
-  it('does not render mutation controls for assistants', () => { const renderer = TestRenderer.create(provider(<Details appointment={appointment} canManage={false} onChanged={vi.fn()} />)); const buttons = renderer.root.findAllByType('button').map(button => text(button)); expect(buttons).not.toContain('Edit'); expect(buttons).not.toContain('Reschedule'); expect(buttons).not.toContain('Cancel'); expect(buttons).not.toContain('No-show'); expect(buttons).not.toContain('Reactivate'); });
+  it('does not render mutation controls for assistants', () => { const renderer = TestRenderer.create(provider(<Details appointment={appointment} canManage={false} onChanged={vi.fn()} />)); const buttons = renderer.root.findAllByType('button').map(button => text(button)); expect(buttons).not.toContain('Editează'); expect(buttons).not.toContain('Reprogramează'); expect(buttons).not.toContain('Anulează'); expect(buttons).not.toContain('No-show'); expect(buttons).not.toContain('Reactivate'); });
   it('loads an edited patient outside the first page and searches beyond it', async () => {
     vi.spyOn(client, 'listPatients').mockImplementation(async (search) => search ? [patient] : []);
     vi.spyOn(client, 'getPatient').mockResolvedValue(patient); vi.spyOn(client, 'listDoctors').mockResolvedValue([{ id: 'doctor', full_name: 'Doctor', role: 'doctor' }]); vi.spyOn(client, 'listRooms').mockResolvedValue([{ id: 'room', clinic_id: 'clinic', name: 'Room', is_active: true }]); vi.spyOn(client, 'listStaff').mockResolvedValue([]);
     let renderer: TestRenderer.ReactTestRenderer;
     await act(async () => { renderer = TestRenderer.create(provider(<Form initial={appointment} onSaved={vi.fn()} />)); await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 10)); });
     expect(renderer!.root.findAllByType('option').some(option => text(option).includes('Beyond Page'))).toBe(true);
-    const search = renderer!.root.findAllByType('input').find(input => input.props.placeholder === 'Name, phone or email');
+    const search = renderer!.root.findAllByType('input').find(input => input.props.placeholder === 'Nume, telefon sau email');
     await act(async () => { search!.props.onChange({ target: { value: 'Beyond' } }); await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 10)); });
     expect(renderer!.root.findAllByType('option').some(option => text(option).includes('Beyond Page'))).toBe(true);
-    expect(renderer!.root.findAllByProps({ 'aria-label': 'DST occurrence' }).length).toBe(1);
+    expect(renderer!.root.findAllByProps({ 'aria-label': 'Apariția la schimbarea orei' }).length).toBe(1);
     renderer!.unmount();
   });
 });
@@ -93,10 +93,10 @@ describe('calendar selection state', () => {
     const update = vi.spyOn(client, 'updateAppointment').mockResolvedValue(appointmentB);
     const renderer = await renderCalendar();
     await act(async () => { calendarEvents(renderer)[0].props.onClick(); });
-    await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Edit')!.props.onClick(); await new Promise(resolve => setTimeout(resolve, 10)); });
+    await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Editează')!.props.onClick(); await new Promise(resolve => setTimeout(resolve, 10)); });
     await act(async () => { renderer.root.findByType('textarea').props.onChange({ target: { value: 'unsaved A notes' } }); });
     await act(async () => { calendarEvents(renderer)[1].props.onClick(); });
-    await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Edit')!.props.onClick(); await new Promise(resolve => setTimeout(resolve, 10)); });
+    await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Editează')!.props.onClick(); await new Promise(resolve => setTimeout(resolve, 10)); });
 
     expect(renderer.root.findByType('textarea').props.value).toBe('B notes');
     await act(async () => {
@@ -116,8 +116,8 @@ describe('calendar selection state', () => {
     const timeInput = () => renderer.root.findAllByType('input').find(input => input.props.type === 'datetime-local')!;
     await act(async () => {
       timeInput().props.onChange({ target: { value: '2027-01-08T03:30' } });
-      renderer.root.findByProps({ 'aria-label': 'DST occurrence' }).props.onChange({ target: { value: '1' } });
-      renderer.root.findAllByType('button').find(button => text(button) === 'Reschedule')!.props.onClick();
+      renderer.root.findByProps({ 'aria-label': 'Apariția la schimbarea orei' }).props.onChange({ target: { value: '1' } });
+      renderer.root.findAllByType('button').find(button => text(button) === 'Reprogramează')!.props.onClick();
       await new Promise(resolve => setTimeout(resolve, 10));
     });
     expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('A reschedule failed');
@@ -125,10 +125,10 @@ describe('calendar selection state', () => {
 
     await act(async () => { calendarEvents(renderer)[1].props.onClick(); });
     expect(timeInput().props.value).toBe('2027-01-06T04:15');
-    expect(renderer.root.findByProps({ 'aria-label': 'DST occurrence' }).props.value).toBe('');
+    expect(renderer.root.findByProps({ 'aria-label': 'Apariția la schimbarea orei' }).props.value).toBe('');
     expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
     await act(async () => {
-      renderer.root.findAllByType('button').find(button => text(button) === 'Reschedule')!.props.onClick();
+      renderer.root.findAllByType('button').find(button => text(button) === 'Reprogramează')!.props.onClick();
       await new Promise(resolve => setTimeout(resolve, 10));
     });
     expect(reschedule).toHaveBeenLastCalledWith('appointment-2', { local_start: '2027-01-06T04:15', timezone_fold: undefined });
@@ -264,7 +264,7 @@ describe('planned procedures on appointment creation', () => {
     vi.spyOn(client, 'createAppointment').mockRejectedValue(new Error('server detail'));
     const { renderer } = await renderNewForm();
     const button = () => renderer.root.findAllByType('button').find(item => item.props.type !== 'button' && !['Adaugă'].includes(text(item)))!;
-    expect(text(button())).toBe('Create appointment');
+    expect(text(button())).toBe('Creează programarea');
     const submit = renderer.root.findByType('form').props.onSubmit;
     await act(async () => { submit({ preventDefault() {} }); await new Promise(resolve => setTimeout(resolve, 5)); });
     expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('server detail');
@@ -286,7 +286,7 @@ describe('planned procedures on appointment creation', () => {
     const { renderer } = await renderNewForm();
     const submit = renderer.root.findByType('form').props.onSubmit;
     await act(async () => { submit({ preventDefault() {} }); await Promise.resolve(); });
-    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Saving…' && button.props.disabled)).toBe(true);
+    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Se salvează…' && button.props.disabled)).toBe(true);
     await act(async () => { resolveCreate(createdAppointment); await new Promise(resolve => setTimeout(resolve, 5)); });
     renderer.unmount();
   });
@@ -294,7 +294,7 @@ describe('planned procedures on appointment creation', () => {
   it('does not show planned procedures when creating is unauthorized or editing', async () => {
     const calendar = await renderCalendar(false);
     expect(calendar.root.findAllByProps({ 'aria-label': 'Proceduri planificate la creare' })).toHaveLength(0);
-    expect(calendar.root.findAllByType('button').some(button => text(button) === 'New appointment')).toBe(false);
+    expect(calendar.root.findAllByType('button').some(button => text(button) === 'Programare nouă')).toBe(false);
     calendar.unmount();
     const edit = TestRenderer.create(provider(<Form initial={appointment} onSaved={vi.fn()} />));
     expect(edit.root.findAllByProps({ 'aria-label': 'Proceduri planificate la creare' })).toHaveLength(0);
@@ -327,7 +327,7 @@ describe('planned procedures on appointment creation', () => {
     await act(async () => { active.props.onChange({ target: { value: catalogProcedure.id } }); });
     await act(async () => { renderer.root.findAllByType('button').find(button => text(button) === 'Adaugă')!.props.onClick(); });
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Cantitate Consultație' }).props.onChange({ target: { value: '33' } }); });
-    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Create appointment' && button.props.disabled)).toBe(true);
+    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Creează programarea' && button.props.disabled)).toBe(true);
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Cantitate Consultație' }).props.onChange({ target: { value: '2' } }); });
     const submit = () => renderer.root.findByType('form').props.onSubmit({ preventDefault() {} });
     await act(async () => { submit(); submit(); await new Promise(resolve => setTimeout(resolve, 5)); });
@@ -347,7 +347,7 @@ describe('planned procedures on appointment creation', () => {
     const submit = () => renderer.root.findByType('form').props.onSubmit({ preventDefault() {} });
     await act(async () => { submit(); submit(); });
     expect(create).toHaveBeenCalledTimes(1);
-    await waitForCondition(() => renderer.root.findAllByType('button').some(button => text(button) === 'Saving…' && button.props.disabled),
+    await waitForCondition(() => renderer.root.findAllByType('button').some(button => text(button) === 'Se salvează…' && button.props.disabled),
       'Calendar did not show the busy state while the appointment POST was pending.');
     await act(async () => { rejectCreate(conflict); });
     await waitForCondition(() => renderer.root.findAllByProps({ role: 'alert' }).length > 0,
@@ -365,16 +365,16 @@ describe('planned procedures on appointment creation', () => {
     vi.stubGlobal('window', { confirm: () => true });
     const create = vi.spyOn(client, 'createAppointment').mockResolvedValueOnce(createdAppointment).mockResolvedValueOnce({ ...createdAppointment, id: 'appointment-created-2' });
     const renderer = await renderCalendar();
-    const newAppointment = () => renderer.root.findAllByType('button').find(button => text(button) === 'New appointment')!;
+    const newAppointment = () => renderer.root.findAllByType('button').find(button => text(button) === 'Programare nouă')!;
     const createForm = () => renderer.root.findByType('form');
     await act(async () => { newAppointment().props.onClick(); });
     await act(async () => { const form = createForm(); form.props.onSubmit({ preventDefault() {} }); form.props.onSubmit({ preventDefault() {} }); });
-    await waitForCondition(() => create.mock.calls.length === 1 && renderer.root.findAllByType('button').some(button => text(button) === 'New appointment'),
+    await waitForCondition(() => create.mock.calls.length === 1 && renderer.root.findAllByType('button').some(button => text(button) === 'Programare nouă'),
       'The first appointment form did not close after its successful save.');
     expect(create).toHaveBeenCalledTimes(1);
     await act(async () => { newAppointment().props.onClick(); });
     await act(async () => { createForm().props.onSubmit({ preventDefault() {} }); });
-    await waitForCondition(() => create.mock.calls.length === 2 && renderer.root.findAllByType('button').some(button => text(button) === 'New appointment'),
+    await waitForCondition(() => create.mock.calls.length === 2 && renderer.root.findAllByType('button').some(button => text(button) === 'Programare nouă'),
       'A deliberate second appointment action did not complete.');
     expect(create).toHaveBeenCalledTimes(2);
     renderer.unmount();
@@ -418,7 +418,7 @@ function availabilityField(renderer: TestRenderer.ReactTestRenderer, label: stri
 
 async function submitAvailability(renderer: TestRenderer.ReactTestRenderer) {
   await act(async () => {
-    renderer.root.findAllByType('button').find(button => text(button) === 'Block availability')!.props.onClick();
+    renderer.root.findAllByType('button').find(button => text(button) === 'Blochează disponibilitatea')!.props.onClick();
     await new Promise(resolve => setTimeout(resolve, 10));
   });
 }
@@ -430,21 +430,21 @@ describe('unavailability daylight-saving choices', () => {
     const renderer = await renderAvailability();
     await act(async () => {
       renderer.root.findAllByType('select')[0].props.onChange({ target: { value: 'room' } });
-      availabilityField(renderer, 'Unavailability start').props.onChange({ target: { value: '2027-10-31T03:30' } });
-      availabilityField(renderer, 'Start DST occurrence').props.onChange({ target: { value: '1' } });
-      availabilityField(renderer, 'Unavailability end').props.onChange({ target: { value: '2027-10-31T03:45' } });
-      availabilityField(renderer, 'End DST occurrence').props.onChange({ target: { value: '1' } });
+      availabilityField(renderer, 'Început indisponibilitate').props.onChange({ target: { value: '2027-10-31T03:30' } });
+      availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.onChange({ target: { value: '1' } });
+      availabilityField(renderer, 'Sfârșit indisponibilitate').props.onChange({ target: { value: '2027-10-31T03:45' } });
+      availabilityField(renderer, 'Apariția la sfârșit (schimbarea orei)').props.onChange({ target: { value: '1' } });
       await Promise.resolve();
     });
     // Changing a boundary clears only that boundary’s earlier occurrence choice.
-    await act(async () => { availabilityField(renderer, 'Unavailability start').props.onChange({ target: { value: '2027-10-31T03:35' } }); });
-    expect(availabilityField(renderer, 'Start DST occurrence').props.value).toBe('');
-    await act(async () => { availabilityField(renderer, 'Start DST occurrence').props.onChange({ target: { value: '0' } }); });
-    expect(availabilityField(renderer, 'Start DST occurrence').props.value).toBe('0');
+    await act(async () => { availabilityField(renderer, 'Început indisponibilitate').props.onChange({ target: { value: '2027-10-31T03:35' } }); });
+    expect(availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.value).toBe('');
+    await act(async () => { availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.onChange({ target: { value: '0' } }); });
+    expect(availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.value).toBe('0');
     await submitAvailability(renderer);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ starts_at: '2027-10-31T00:35:00.000Z', ends_at: '2027-10-31T01:45:00.000Z' }));
-    expect(availabilityField(renderer, 'Start DST occurrence').props.value).toBe('');
-    expect(availabilityField(renderer, 'End DST occurrence').props.value).toBe('');
+    expect(availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.value).toBe('');
+    expect(availabilityField(renderer, 'Apariția la sfârșit (schimbarea orei)').props.value).toBe('');
     renderer.unmount();
   });
 
@@ -454,16 +454,16 @@ describe('unavailability daylight-saving choices', () => {
     const renderer = await renderAvailability();
     await act(async () => {
       renderer.root.findAllByType('select')[0].props.onChange({ target: { value: 'room' } });
-      availabilityField(renderer, 'Unavailability start').props.onChange({ target: { value: '2027-10-31T03:30' } });
-      availabilityField(renderer, 'Unavailability end').props.onChange({ target: { value: '2027-10-31T04:30' } });
+      availabilityField(renderer, 'Început indisponibilitate').props.onChange({ target: { value: '2027-10-31T03:30' } });
+      availabilityField(renderer, 'Sfârșit indisponibilitate').props.onChange({ target: { value: '2027-10-31T04:30' } });
     });
     await submitAvailability(renderer);
-    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('ambiguous');
+    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('ambiguă');
     expect(create).not.toHaveBeenCalled();
 
-    await act(async () => { availabilityField(renderer, 'Unavailability start').props.onChange({ target: { value: '2027-03-28T03:30' } }); });
+    await act(async () => { availabilityField(renderer, 'Început indisponibilitate').props.onChange({ target: { value: '2027-03-28T03:30' } }); });
     await submitAvailability(renderer);
-    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('does not exist');
+    expect(renderer.root.findByProps({ role: 'alert' }).children.join('')).toContain('nu există');
     expect(create).not.toHaveBeenCalled();
     renderer.unmount();
   });
@@ -474,9 +474,9 @@ describe('unavailability daylight-saving choices', () => {
     const renderer = await renderAvailability();
     await act(async () => {
       renderer.root.findAllByType('select')[0].props.onChange({ target: { value: 'room' } });
-      availabilityField(renderer, 'Unavailability start').props.onChange({ target: { value: '2027-02-10T10:15' } });
-      availabilityField(renderer, 'Start DST occurrence').props.onChange({ target: { value: '1' } });
-      availabilityField(renderer, 'Unavailability end').props.onChange({ target: { value: '2027-02-10T11:00' } });
+      availabilityField(renderer, 'Început indisponibilitate').props.onChange({ target: { value: '2027-02-10T10:15' } });
+      availabilityField(renderer, 'Apariția la început (schimbarea orei)').props.onChange({ target: { value: '1' } });
+      availabilityField(renderer, 'Sfârșit indisponibilitate').props.onChange({ target: { value: '2027-02-10T11:00' } });
     });
     await submitAvailability(renderer);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ starts_at: '2027-02-10T08:15:00.000Z', ends_at: '2027-02-10T09:00:00.000Z' }));

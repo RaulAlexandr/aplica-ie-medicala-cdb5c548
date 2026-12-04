@@ -79,10 +79,10 @@ describe('visit UI', () => {
     const form = await waitForProcedureForm(renderer);
     const selectors = form.findAllByType('select');
     expect(text(form).includes('Sample Patient')).toBe(true);
-    expect(text(form).includes('Selected visit')).toBe(true);
+    expect(text(form).includes('Vizită aleasă')).toBe(true);
     await act(async () => { selectors[0]?.props.onChange({ target: { value: catalogItem.id } }); });
     await act(async () => { selectors[1]?.props.onChange({ target: { value: '17' } }); });
-    for (const surface of ['Occlusal', 'Mesial']) {
+    for (const surface of ['Ocluzală', 'Mezială']) {
       const label = renderer.root.findAllByType('label').find(item => text(item).trim() === surface);
       expect(label).toBeDefined();
       await act(async () => { label!.findByType('input').props.onChange({ target: { checked: true } }); });
@@ -93,7 +93,7 @@ describe('visit UI', () => {
     expect(create).toHaveBeenCalledTimes(1);
     for (let attempt = 0; attempt < 20 && !renderer.root.findAllByType('article').some(item => text(item).includes('Composite filling')); attempt += 1) await act(async () => { await flush(); });
     expect(renderer.root.findAllByType('article').some(item => text(item).includes('Composite filling'))).toBe(true);
-    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Start')).toBe(true);
+    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Pornește')).toBe(true);
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -110,10 +110,10 @@ describe('visit UI', () => {
     await until(() => summaryQuery.mock.calls.length > 0, 'the visit summary request');
     expect(summaryQuery).toHaveBeenCalledWith(appointment.id);
     await act(async () => { await summaryQuery.mock.results[0]?.value; await flush(); });
-    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Start'), 'the Start button');
-    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Close visit');
+    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Pornește'), 'the Start button');
+    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Închide vizita');
     expect(close?.props.disabled).toBe(true);
-    const start = renderer.root.findAllByType('button').find(button => text(button) === 'Start');
+    const start = renderer.root.findAllByType('button').find(button => text(button) === 'Pornește');
     expect(start).toBeDefined();
     await act(async () => { start?.props.onClick(); await flush(); });
 
@@ -140,15 +140,15 @@ describe('visit UI', () => {
     await until(() => summaryQuery.mock.calls.length > 0, 'the visit summary request');
     expect(summaryQuery).toHaveBeenCalledWith(appointment.id);
     await act(async () => { await summaryQuery.mock.results[0]?.value; await flush(); });
-    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Complete'), 'the Complete button');
-    const complete = renderer.root.findAllByType('button').find(button => text(button) === 'Complete');
+    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Finalizează'), 'the Complete button');
+    const complete = renderer.root.findAllByType('button').find(button => text(button) === 'Finalizează');
     expect(complete).toBeDefined();
     await act(async () => { complete?.props.onClick(); await flush(); });
 
     expect(completeMutation).toHaveBeenCalledWith('performed-1');
-    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Close visit');
+    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Închide vizita');
     expect(close?.props.disabled).toBe(false);
-    expect(renderer.root.findAllByType('h2').some(node => text(node) === 'in progress')).toBe(true);
+    expect(renderer.root.findAllByType('h2').some(node => text(node) === 'în desfășurare')).toBe(true);
     expect(updateStatus).not.toHaveBeenCalled();
   });
 
@@ -165,15 +165,15 @@ describe('visit UI', () => {
     await act(async () => { renderer = TestRenderer.create(makeTree()); await flush(); });
     const summaryRequest = vi.mocked(clinicalApi.getVisitSummary).mock.results[0]?.value;
     await act(async () => { await summaryRequest; });
-    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Close visit' && button.props.disabled === false), 'the close button to become enabled');
-    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Close visit');
+    await until(() => renderer.root.findAllByType('button').some(button => text(button) === 'Închide vizita' && button.props.disabled === false), 'the close button to become enabled');
+    const close = renderer.root.findAllByType('button').find(button => text(button) === 'Închide vizita');
     expect(close?.props.disabled).toBe(false);
     await act(async () => { close?.props.onClick(); });
     await until(() => renderer.root.findAllByProps({ role: 'alert' }).some(node => text(node).includes('Cannot close appointment: unresolved procedures exist.')), 'the close conflict error');
 
     expect(closeRequest).toHaveBeenCalledWith(appointment.id, 'completed');
     expect(renderer.root.findAllByProps({ role: 'alert' }).map(node => text(node)).join(' ')).toContain('Cannot close appointment: unresolved procedures exist.');
-    expect(renderer.root.findAllByType('h2').some(node => text(node) === 'in progress')).toBe(true);
+    expect(renderer.root.findAllByType('h2').some(node => text(node) === 'în desfășurare')).toBe(true);
   });
 
   it('keeps procedure details out of the reception visit view', async () => {
@@ -188,7 +188,7 @@ describe('visit UI', () => {
 
     expect(catalogRequest).not.toHaveBeenCalled();
     expect(renderer.root.findAllByType('h3').some(node => text(node).includes('Examination'))).toBe(false);
-    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Start')).toBe(false);
-    expect(renderer.root.findAllByType('button').find(button => text(button) === 'Close visit')?.props.disabled).toBe(true);
+    expect(renderer.root.findAllByType('button').some(button => text(button) === 'Pornește')).toBe(false);
+    expect(renderer.root.findAllByType('button').find(button => text(button) === 'Închide vizita')?.props.disabled).toBe(true);
   });
 });
