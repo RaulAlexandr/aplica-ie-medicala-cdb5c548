@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { apiErrorMessage, getClinic, type User } from '../api/client';
+import { apiErrorMessage, getClinic, type Patient, type User } from '../api/client';
+import { allowsDomain } from '../access';
 import { clinicLocalToUtc } from '../timezone';
 import { ClinicalNotesPanel } from './ClinicalNotesPanel';
 import { PatientOdontogram } from '../odontogram/PatientOdontogram';
@@ -12,6 +13,11 @@ import { AIEntryPanel } from '../ai-entry/AIEntryPanel';
 import { getPatientRecord, getPatientRevisions, listPatientTimeline, type PatientTimelineEvent } from './api';
 
 const pageSize = 20;
+const alertFields = ['allergies', 'medical_alerts'];
+const medicalFields = [
+  'medications', 'chronic_diseases', 'pregnancy_status', 'smoking_status', 'previous_surgeries',
+  'relevant_medical_conditions', 'notes',
+];
 
 function nextDate(value: string) {
   const day = new Date(`${value}T12:00:00Z`);
@@ -87,37 +93,55 @@ function TimelineItem({ event, timezone }: { event: PatientTimelineEvent; timezo
   </article>;
 }
 
-export function ClinicalPatientRecord({ patientId, appointmentId, user }: { patientId: string; appointmentId?: string; user: User }) {
-  const clinic = useQuery({ queryKey: ['clinic'], queryFn: getClinic });
+export function ClinicalPatientRecord({ patientId, patient, appointmentId, user }: {
+  patientId: string;
+  patient?: Pick<Patient, 'first_name' | 'last_name' | 'phone' | 'email'>;
+  appointmentId?: string;
+  user: User;
+}) {
+  const canReadRecord = allowsDomain(user, 'clinical_record');
+  const showOdontogram = allowsDomain(user, 'odontogram');
+  const showPeriodontal = allowsDomain(user, 'periodontal') && ['doctor', 'clinic_manager', 'administrator'].includes(user.role);
+  const showPlans = allowsDomain(user, 'treatment_plans');
+  const showDocuments = allowsDomain(user, 'documents');
+  const hasSections = canReadRecord || showOdontogram || showPeriodontal || showPlans || showDocuments;
+  const showAlerts = user.access?.medical.medical_alerts !== false;
+  const showMedical = user.access?.medical.patient_medical !== false;
+  const showProcedureDetails = user.access?.medical.procedure_details !== false;
+  const clinic = useQuery({ queryKey: ['clinic'], queryFn: getClinic, enabled: hasSections });
   const timezone = clinic.data?.timezone;
-  const record = useQuery({ queryKey: ['patient-record', patientId], queryFn: () => getPatientRecord(patientId) });
-  const revisions = useQuery({ queryKey: ['patient-revisions', patientId], queryFn: () => getPatientRevisions(patientId) });
+  const record = useQuery({ queryKey: ['patient-record', patientId], queryFn: () => getPatientRecord(patientId), enabled: canReadRecord });
+  const revisions = useQuery({ queryKey: ['patient-revisions', patientId], queryFn: () => getPatientRevisions(patientId), enabled: canReadRecord });
   const [showPatientRevisions, setShowPatientRevisions] = useState(false);
 
-  const patientFields = useMemo(() => record.data?.patient, [record.data?.patient]);
+  if (!hasSections) return null;
+  const patientFields = canReadRecord ? record.data?.patient : undefined;
+  const contact = patient ?? patientFields;
+  const visibleRevisions = revisions.data?.filter(revision =>
+    (showAlerts || !alertFields.includes(revision.field)) && (showMedical || !medicalFields.includes(revision.field)));
   return <div className="clinical-record">
-    {record.isLoading && <section className="card"><p className="muted">Se încarcă fișa clinică…</p></section>}
-    {record.isError && <section className="card"><p className="error" role="alert">{apiErrorMessage(record.error)}</p><button className="secondary" onClick={() => void record.refetch()}>Reîncarcă fișa clinică</button></section>}
-    {record.data && <>
+    {canReadRecord && record.isLoading && <section className="card"><p className="muted">Se încarcă fișa clinică…</p></section>}
+    {canReadRecord && record.isError && <section className="card"><p className="error" role="alert">{apiErrorMessage(record.error)}</p><button className="secondary" onClick={() => void record.refetch()}>Reîncarcă fișa clinică</button></section>}
+    {canReadRecord && record.data && <>
       <section className="card clinical-record-section">
         <div className="detail-heading"><div><p className="eyebrow">VIZUALIZARE CLINICĂ AUTORIZATĂ</p><h2>Fișă medicală</h2></div></div>
         <dl className="clinical-fields">
           <Field label="Data nașterii" value={patientFields?.date_of_birth} />
           <Field label="Sex" value={patientFields?.sex} />
-          <Field label="Alergii" value={patientFields?.allergies} />
-          <Field label="Medicație" value={patientFields?.medications} />
-          <Field label="Boli cronice" value={patientFields?.chronic_diseases} />
-          <Field label="Status sarcină" value={patientFields?.pregnancy_status} />
-          <Field label="Status fumător" value={patientFields?.smoking_status} />
-          <Field label="Afecțiuni relevante" value={patientFields?.relevant_medical_conditions} />
-          <Field label="Alerte medicale" value={patientFields?.medical_alerts} />
+          {showAlerts && patientFields?.allergies?.trim() && <Field label="Alergii" value={patientFields?.allergies} />}
+          {showMedical && patientFields?.medications?.trim() && <Field label="Medicație" value={patientFields?.medications} />}
+          {showMedical && patientFields?.chronic_diseases?.trim() && <Field label="Boli cronice" value={patientFields?.chronic_diseases} />}
+          {showMedical && patientFields?.pregnancy_status?.trim() && <Field label="Status sarcină" value={patientFields?.pregnancy_status} />}
+          {showMedical && patientFields?.smoking_status?.trim() && <Field label="Status fumător" value={patientFields?.smoking_status} />}
+          {showMedical && patientFields?.relevant_medical_conditions?.trim() && <Field label="Afecțiuni relevante" value={patientFields?.relevant_medical_conditions} />}
+          {showAlerts && patientFields?.medical_alerts?.trim() && <Field label="Alerte medicale" value={patientFields?.medical_alerts} />}
         </dl>
         <button className="link clinical-link" onClick={() => setShowPatientRevisions(value => !value)}>{showPatientRevisions ? 'Ascunde reviziile pacientului' : 'Citește reviziile pacientului'}</button>
         {showPatientRevisions && <section className="clinical-history" aria-label="Revizii pacient">
           {revisions.isLoading && <p className="muted">Se încarcă reviziile pacientului…</p>}
           {revisions.isError && <p className="error" role="alert">{apiErrorMessage(revisions.error)}</p>}
-          {revisions.data?.length === 0 && <p className="muted">Nicio revizie a pacientului înregistrată.</p>}
-          {revisions.data?.map(revision => <p key={revision.id}><strong>{revision.field}</strong>: {revision.previous_value ?? '—'} → {revision.new_value ?? '—'} · {revision.actor_id} · {formatClinicDate(revision.occurred_at, timezone)}</p>)}
+          {visibleRevisions?.length === 0 && <p className="muted">Nicio revizie a pacientului înregistrată.</p>}
+          {visibleRevisions?.map(revision => <p key={revision.id}><strong>{revision.field}</strong>: {revision.previous_value ?? '—'} → {revision.new_value ?? '—'} · {revision.actor_id} · {formatClinicDate(revision.occurred_at, timezone)}</p>)}
         </section>}
       </section>
 
@@ -131,26 +155,33 @@ export function ClinicalPatientRecord({ patientId, appointmentId, user }: { pati
         <div className="detail-heading"><div><p className="eyebrow">VIZITE ȘI MANOPERE</p><h2>Proceduri și vizite</h2></div></div>
         {record.data.performed_procedures.length === 0 && <p className="muted">Nicio procedură înregistrată încă.</p>}
         <div className="clinical-list">{record.data.performed_procedures.map(procedure => <article className="clinical-list-item detail-heading" key={procedure.id}>
-          <div><h3>{procedure.procedure_code} · {procedure.procedure_name}</h3><p className="muted">{statusLabel(procedure.status)} · {procedure.tooth_fdi ? `FDI ${procedure.tooth_fdi}` : 'Fără dinte'}{procedure.tooth_surface ? ` · ${procedure.tooth_surface}` : ''} · {formatClinicDate(procedure.created_at, timezone)}</p></div>
+          <div>
+            <h3>{procedure.procedure_code} · {procedure.procedure_name}</h3>
+            <p className="muted">
+              {statusLabel(procedure.status)}
+              {showProcedureDetails && <> · {procedure.tooth_fdi ? `FDI ${procedure.tooth_fdi}` : 'Fără dinte'}{procedure.tooth_surface ? ` · ${procedure.tooth_surface}` : ''}</>}
+              {' · '}{formatClinicDate(procedure.created_at, timezone)}
+            </p>
+          </div>
           <Link className="button secondary" to={`/appointments/${procedure.appointment_id}/visit`}>Deschide vizita</Link>
         </article>)}</div>
       </section>
-      {timezone && <TreatmentPlansPanel key={`${patientId}:treatment-plans`} patientId={patientId} timezone={timezone} />}
-      {timezone && <DocumentsPanel key={`${patientId}:documents`} patientId={patientId} timezone={timezone} />}
-      <AIEntryPanel key={`${patientId}:${appointmentId ?? 'patient'}:ai-entry`} patientId={patientId} appointmentId={appointmentId} user={user} />
     </>}
-    {timezone && (['doctor', 'clinic_manager', 'administrator'].includes(user.role)) && <PeriodontalSection key={`${patientId}:periodontal`} patientId={patientId} user={user} timezone={timezone} />}
-    {timezone && <PatientOdontogram
+    {showPlans && timezone && <TreatmentPlansPanel key={`${patientId}:treatment-plans`} patientId={patientId} timezone={timezone} />}
+    {showDocuments && timezone && <DocumentsPanel key={`${patientId}:documents`} patientId={patientId} timezone={timezone} />}
+    {canReadRecord && record.data && <AIEntryPanel key={`${patientId}:${appointmentId ?? 'patient'}:ai-entry`} patientId={patientId} appointmentId={appointmentId} user={user} />}
+    {showPeriodontal && timezone && <PeriodontalSection key={`${patientId}:periodontal`} patientId={patientId} user={user} timezone={timezone} />}
+    {showOdontogram && timezone && <PatientOdontogram
       key={`${patientId}:odontogram`}
       patientId={patientId}
       user={user}
       timezone={timezone}
-      patientName={patientFields ? `${patientFields.first_name} ${patientFields.last_name}` : undefined}
-      appointmentSearchTerm={patientFields ? (patientFields.phone || patientFields.email || patientFields.last_name) : undefined}
+      patientName={contact ? `${contact.first_name} ${contact.last_name}` : undefined}
+      appointmentSearchTerm={contact ? (contact.phone || contact.email || contact.last_name) : undefined}
       appointmentId={appointmentId}
     />}
-    {timezone && <ClinicalNotesPanel key={`${patientId}:${appointmentId ?? 'patient'}`} patientId={patientId} appointmentId={appointmentId} user={user} timezone={timezone} />}
-    <TimelineSection key={`${patientId}:timeline`} patientId={patientId} timezone={timezone} />
+    {canReadRecord && timezone && <ClinicalNotesPanel key={`${patientId}:${appointmentId ?? 'patient'}`} patientId={patientId} appointmentId={appointmentId} user={user} timezone={timezone} />}
+    {canReadRecord && <TimelineSection key={`${patientId}:timeline`} patientId={patientId} timezone={timezone} />}
     {!timezone && <p className="error" role="alert">Fusul orar al clinicii nu a putut fi încărcat{clinic.isError ? `: ${apiErrorMessage(clinic.error)}` : '.'} Datele clinice în ora clinicii sunt ascunse până când acest context devine disponibil. <button className="secondary" onClick={() => void clinic.refetch()}>Reîncearcă</button></p>}
   </div>;
 }

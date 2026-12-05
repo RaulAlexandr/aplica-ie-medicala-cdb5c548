@@ -29,8 +29,8 @@ function makeRecord(patientId: string): PatientRecord {
   };
 }
 
-function tree(patientId: string, client: QueryClient) {
-  return <StrictMode><QueryClientProvider client={client}><ClinicalPatientRecord patientId={patientId} user={doctor} /></QueryClientProvider></StrictMode>;
+function tree(patientId: string, client: QueryClient, user = doctor) {
+  return <StrictMode><QueryClientProvider client={client}><ClinicalPatientRecord patientId={patientId} user={user} /></QueryClientProvider></StrictMode>;
 }
 
 function newClient() {
@@ -155,6 +155,30 @@ describe('patient clinical record integration', () => {
     expect(renderer.root.findAllByType(DocumentsPanel)).toHaveLength(0);
     expect(listAssessments).not.toHaveBeenCalled();
     expect(listDocuments).not.toHaveBeenCalled();
+    renderer.unmount();
+  });
+});
+
+describe('F15 sections of the patient record', () => {
+  it('does not mount restricted sections or request their data', async () => {
+    vi.spyOn(clientApi, 'getClinic').mockResolvedValue({ id: 'clinic-1', name: 'Clinic', timezone: 'Europe/Bucharest', created_at: '', updated_at: '' });
+    const record = vi.spyOn(clinicalApi, 'getPatientRecord').mockResolvedValue(makeRecord('patient-A'));
+    const revisions = vi.spyOn(clinicalApi, 'getPatientRevisions').mockResolvedValue([]);
+    const notes = vi.spyOn(clinicalApi, 'listPatientClinicalNotes').mockResolvedValue([]);
+    const timeline = vi.spyOn(clinicalApi, 'listPatientTimeline').mockResolvedValue([]);
+    const odontogram = vi.spyOn(odontogramApi, 'getPatientOdontogram');
+    const periodontal = vi.spyOn(periodontalApi, 'listAssessments');
+    const plans = vi.spyOn(treatmentPlansApi, 'listPatientPlans');
+    const documents = vi.spyOn(documentsApi, 'listPatientDocuments');
+    const renderer = TestRenderer.create(tree('patient-A', newClient(), {
+      ...doctor,
+      access: { domains: { clinical_record: false, odontogram: false, periodontal: false, treatment_plans: false, documents: false }, medical: {} },
+    }));
+    for (let attempt = 0; attempt < 5; attempt++) await act(async () => { await flush(); });
+    expect(renderer.root.findAllByType('h2')).toHaveLength(0);
+    for (const request of [record, revisions, notes, timeline, odontogram, periodontal, plans, documents]) {
+      expect(request).not.toHaveBeenCalled();
+    }
     renderer.unmount();
   });
 });

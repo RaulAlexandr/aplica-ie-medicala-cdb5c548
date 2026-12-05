@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { roleLabel } from '../uiLabels';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiErrorMessage, getStaff, reactivateStaff, unlockStaffLogin } from '../api/client';
+import { apiErrorMessage, getStaff, reactivateStaff, unlockStaffLogin, type User } from '../api/client';
+import { StaffAccessPanel } from './StaffAccessPanel';
 
 const managementRoles = ['clinic_manager', 'administrator'];
 
@@ -10,13 +11,13 @@ function ErrorState({ error }: { error: unknown }) { return <p className="error"
 
 const STAFF_HISTORY_LABELS: Record<string, string> = { created_from_invitation: 'Cont creat din invitație', deactivated: 'Dezactivat', reactivated: 'Reactivat' };
 
-export function StaffDetail({ staffId }: { staffId?: string } = {}) {
+export function StaffDetail({ staffId, user }: { staffId?: string; user: User }) {
   const params = useParams();
   const id = staffId ?? params.id ?? '';
   const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
-  const query = useQuery({ queryKey: ['staff', id], queryFn: () => getStaff(id) });
+  const query = useQuery({ queryKey: ['staff', user.clinic_id, user.id, id], queryFn: () => getStaff(id) });
   const reactivate = useMutation({
     mutationFn: () => reactivateStaff(id),
     onSuccess: data => { setConfirming(false); setMessage(`${data.full_name} a fost reactivat. Se va autentifica din nou cu parola existentă.`); client.invalidateQueries({ queryKey: ['staff'] }); },
@@ -30,6 +31,9 @@ export function StaffDetail({ staffId }: { staffId?: string } = {}) {
   if (query.isLoading) return <p className="muted">Se încarcă membrul personalului…</p>;
   if (query.isError || !query.data) return <ErrorState error={query.error} />;
   const person = query.data;
+  if (person.clinic_id !== user.clinic_id) {
+    return <p className="error" role="alert">Membru inexistent sau fără acces.</p>;
+  }
   const personName = person.full_name;
   const canReactivate = !person.is_active && !managementRoles.includes(person.role);
   return <>
@@ -49,6 +53,7 @@ export function StaffDetail({ staffId }: { staffId?: string } = {}) {
       </div>}
       {message && <p role="status">{message}</p>}
     </section>
+    <StaffAccessPanel key={`${user.clinic_id}:${user.id}:${person.id}`} person={person} user={user} />
     {person.history && person.history.length > 0 && <section className="card">
       <h2>Istoric cont</h2>
       <ul>{person.history.map(entry => <li key={`${entry.action}-${entry.occurred_at}`}>{STAFF_HISTORY_LABELS[entry.action] ?? entry.action} · {new Date(entry.occurred_at).toLocaleString()} · {entry.actor_name ?? entry.actor_id}</li>)}</ul>

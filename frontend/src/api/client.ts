@@ -1,8 +1,9 @@
 import axios, { AxiosError, CanceledError, InternalAxiosRequestConfig } from 'axios';
+import { medicalLabels, type Access } from '../access';
 
-export type User = { id: string; clinic_id: string; full_name: string; email: string; role: string };
+export type User = { id: string; clinic_id: string; full_name: string; email: string; role: string; access?: Access };
 export type Doctor = { id: string; full_name: string; role: string };
-export type Patient = { id: string; clinic_id: string; first_name: string; last_name: string; date_of_birth: string | null; sex: string | null; phone: string | null; email: string | null; address: string | null; emergency_contact: string | null; occupation: string | null; allergies: string | null; medications: string | null; chronic_diseases: string | null; pregnancy_status: string | null; smoking_status: string | null; previous_surgeries: string | null; relevant_medical_conditions: string | null; medical_alerts: string | null; notes: string | null; created_at: string; updated_at: string };
+export type Patient = { id: string; clinic_id: string; first_name: string; last_name: string; date_of_birth: string | null; sex: string | null; phone: string | null; email: string | null; address: string | null; emergency_contact: string | null; occupation: string | null; allergies: string | null; medications: string | null; chronic_diseases: string | null; pregnancy_status: string | null; smoking_status: string | null; previous_surgeries: string | null; relevant_medical_conditions: string | null; medical_alerts: string | null; has_medical_alerts?: boolean; notes: string | null; created_at: string; updated_at: string };
 export type Room = { id: string; clinic_id: string; name: string; is_active: boolean; location_id?: string };
 export type ClinicLocation = { id: string; clinic_id: string; name: string; address: string | null; phone: string | null; timezone: string | null; is_active: boolean };
 export type LocationPreferences = { default_location_id: string | null; all_locations: boolean; location_ids: string[] };
@@ -10,6 +11,7 @@ export type Clinic = { id: string; name: string; timezone: string; created_at: s
 export type Staff = { id: string; clinic_id: string; full_name: string; email: string; role: string; specialization: string | null; phone: string | null; is_active: boolean; deactivated_at: string | null; created_at: string; updated_at: string };
 export type StaffHistoryEntry = { action: 'created_from_invitation' | 'deactivated' | 'reactivated' | string; occurred_at: string; actor_id: string; actor_name: string | null };
 export type StaffDetail = Staff & { upcoming_appointment_count: number; history?: StaffHistoryEntry[] };
+export type StaffAccess = Access & { staff_id: string; role: string; editable: boolean; locked: string[] };
 export type Invitation = { id: string; email: string; full_name: string; role: string; expires_at: string; revoked_at: string | null; accepted_at: string | null; created_at: string; invitation_url: string | null };
 export type Appointment = { id: string; clinic_id: string; patient_id: string; doctor_id: string; assistant_id: string | null; room_id: string; starts_at: string; ends_at: string; local_start: string; local_end: string; timezone: string; duration_minutes: number; appointment_type: string; status: string; notes: string | null; patient_name: string | null; doctor_name: string | null; assistant_name: string | null; room_name: string | null };
 export type AuthResponse = { access_token: string; refresh_token: string; token_type: string };
@@ -182,7 +184,20 @@ export async function logout(): Promise<void> {
     // Local session clearing is authoritative when the server session is already expired.
   }
 }
-export async function me() { return (await api.get<User>('/auth/me')).data; }
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isAccess(value: unknown): value is Access {
+  return isObject(value) && [value.domains, value.medical].every(group =>
+    isObject(group) && Object.values(group).every(flag => typeof flag === 'boolean'));
+}
+
+export async function me() {
+  const { data } = await api.get<User>('/auth/me');
+  if (data.access !== undefined && !isAccess(data.access)) throw new Error('Drepturile sesiunii nu sunt valide.');
+  return data;
+}
 export type AccessLogEntry = { id: string; patient_id: string; actor_id: string; action: string; occurred_at: string };
 export async function listAccessLog(filters: { patient_id?: string; actor_id?: string; start?: string; end?: string; offset?: number } = {}) {
   return (await api.get<{ items: AccessLogEntry[]; has_more: boolean; limit: number; offset: number }>('/security/access-log', { params: filters })).data;
@@ -213,6 +228,28 @@ export async function getLocationPreferences() { return (await api.get<LocationP
 export async function saveLocationPreferences(input: Omit<LocationPreferences, 'default_location_id'> & { default_location_id: string }) { return (await api.put<LocationPreferences>('/locations/preferences', input)).data; }
 export async function listStaff() { return (await api.get<Staff[]>('/staff')).data; }
 export async function getStaff(id: string) { return (await api.get<StaffDetail>(`/staff/members/${id}`)).data; }
+
+function parseStaffAccess(data: unknown, id: string): StaffAccess {
+  const invalidMessage = 'Răspunsul privind accesul nu este valid.';
+  if (!isObject(data)) throw new Error(invalidMessage);
+  const { staff_id, role, editable, locked } = data;
+  if (
+    staff_id !== id || typeof role !== 'string' || typeof editable !== 'boolean' ||
+    !Array.isArray(locked) || !locked.every(key => typeof key === 'string') ||
+    !isAccess(data) || !Object.keys(medicalLabels).every(key => Object.prototype.hasOwnProperty.call(data.medical, key))
+  ) {
+    throw new Error(invalidMessage);
+  }
+  return { staff_id, role, editable, locked, domains: data.domains, medical: data.medical };
+}
+
+export async function getStaffAccess(id: string) {
+  return parseStaffAccess((await api.get<unknown>(`/staff/members/${encodeURIComponent(id)}/access`)).data, id);
+}
+
+export async function updateStaffAccess(id: string, patch: Partial<Access>) {
+  return parseStaffAccess((await api.put<unknown>(`/staff/members/${encodeURIComponent(id)}/access`, patch)).data, id);
+}
 export async function createInvitation(input: { email: string; full_name: string; role: string }) { return (await api.post<Invitation>('/staff/invitations', input)).data; }
 export async function listInvitations() { return (await api.get<Invitation[]>('/staff/invitations')).data; }
 export async function revokeInvitation(id: string) { return (await api.post<Invitation>(`/staff/invitations/${id}/revoke`)).data; }

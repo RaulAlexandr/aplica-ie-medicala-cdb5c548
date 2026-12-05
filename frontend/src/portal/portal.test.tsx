@@ -200,6 +200,21 @@ describe('T14 staff screens', () => {
     expect(text(reception)).not.toContain('alergii');
   });
 
+  it.each([
+    ['documents', 'Documente în portal', 'Planuri în portal'],
+    ['treatment_plans', 'Planuri în portal', 'Documente în portal'],
+  ])('does not request or render disabled %s for portal publication', async (domain, hidden, visible) => {
+    stubCandidates();
+    vi.spyOn(staff, 'getPortalSection').mockResolvedValue(section);
+    const renderer = await render(<PatientPortalSection patient={patient} canClinical
+      access={{ domains: { [domain]: false }, medical: {} }} />, '/patients/p1');
+    const request = domain === 'documents' ? documentsApi.listPatientDocuments : plansApi.listPatientPlans;
+    expect(request).not.toHaveBeenCalled();
+    expect(text(renderer)).not.toContain(hidden);
+    expect(text(renderer)).toContain(visible);
+    renderer.unmount();
+  });
+
   it('lists reschedule requests and resolves one', async () => {
     vi.spyOn(staff, 'listRescheduleRequests').mockResolvedValue([{ id: 'r1', status: 'open', message: 'Pot doar după ora 16.', created_at: '2026-11-25T10:00:00+00:00', patient_id: 'p1', patient_name: 'Ana Fictivă', requested_by: 'Ana Fictivă', appointment_id: 'a1', appointment_starts_at: '2026-12-02T07:00:00+00:00', appointment_local: '2026-12-02 09:00', appointment_status: 'scheduled', doctor_name: 'Dr. Ionescu', resolved_at: null, resolution_note: null }]);
     const resolve = vi.spyOn(staff, 'resolveRescheduleRequest').mockResolvedValue({});
