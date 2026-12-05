@@ -5,7 +5,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,11 +23,13 @@ from app.appointments.service import (
     validate_availability,
 )
 from app.auth.service import require_roles
+from app.comms.service import sync_appointment
 from app.database import (
     Appointment,
     AppointmentHistory,
     AuditEvent,
     Clinic,
+    ClinicalDocument,
     ClinicalNote,
     Patient,
     PerformedProcedure,
@@ -57,6 +59,13 @@ class AppointmentCreate(BaseModel):
         return self
 class AppointmentUpdate(BaseModel):
     patient_id: UUID | None = None; doctor_id: UUID | None = None; assistant_id: UUID | None = None; room_id: UUID | None = None; starts_at: datetime | None = None; local_start: datetime | None = None; timezone_fold: int | None = Field(default=None, ge=0, le=1); duration_minutes: int | None = Field(default=None, ge=5, le=24 * 60); appointment_type: str | None = Field(default=None, min_length=1, max_length=100); notes: str | None = Field(default=None, max_length=5000)
+    @field_validator("patient_id", "doctor_id", "room_id", "duration_minutes", "appointment_type", mode="before")
+    @classmethod
+    def required_when_present(cls, value):
+        # Omit the field to keep the current value; an explicit null would reach calculations/NOT NULL columns.
+        if value is None:
+            raise ValueError("This field cannot be null; omit it to keep the current value")
+        return value
     @model_validator(mode="after")
     def has_one_start(self) -> AppointmentUpdate:
         if self.starts_at is not None and self.local_start is not None:
@@ -170,11 +179,11 @@ async def create_appointment(payload: AppointmentCreate, db: AsyncSession = Depe
     clinic, _ = await clinic_timezone(db, user.clinic_id); start = resolve_start(payload, clinic.timezone); await refs(db, user.clinic_id, payload.patient_id, payload.doctor_id, payload.assistant_id, payload.room_id); await validate_slot(db, user.clinic_id, start, payload.duration_minutes, payload.doctor_id, payload.room_id, payload.assistant_id)
     item = Appointment(clinic_id=user.clinic_id, patient_id=payload.patient_id, doctor_id=payload.doctor_id, assistant_id=payload.assistant_id, room_id=payload.room_id, starts_at=start, duration_minutes=payload.duration_minutes, status="scheduled", appointment_type=payload.appointment_type, notes=payload.notes, ends_at=appointment_end(start, payload.duration_minutes)); db.add(item)
     try:
-        await db.flush(); add_history(db, item, user.id, "created"); db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="appointment", entity_id=item.id, action="created")); await db.commit()
+        await db.flush(); add_history(db, item, user.id, "created"); await sync_appointment(db, item, user.id); db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="appointment", entity_id=item.id, action="created")); await db.commit()
     except IntegrityError as exc: await db.rollback(); raise HTTPException(409, "The selected doctor, room, or assistant is already booked") from exc
     await db.refresh(item); return await appointment_with_names(db, item)
 @router.get("", response_model=list[AppointmentResponse])
-async def list_appointments(start: datetime | None = None, end: datetime | None = None, day: date | None = None, week_start: date | None = None, room_id: UUID | None = None, doctor_id: UUID | None = None, assistant_id: UUID | None = None, status_filter: str | None = Query(default=None, alias="status"), appointment_type: str | None = None, patient_search: str | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))):
+async def list_appointments(start: datetime | None = None, end: datetime | None = None, day: date | None = None, week_start: date | None = None, room_id: UUID | None = None, location_id: UUID | None = None, doctor_id: UUID | None = None, assistant_id: UUID | None = None, status_filter: str | None = Query(default=None, alias="status"), appointment_type: str | None = None, patient_search: str | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))):
     clinic, _ = await clinic_timezone(db, user.clinic_id)
     if day: start, end = local_bounds(day, clinic.timezone)
     elif week_start: start, end = local_bounds(week_start, clinic.timezone)[0], local_bounds(week_start + timedelta(days=7), clinic.timezone)[0]
@@ -183,6 +192,7 @@ async def list_appointments(start: datetime | None = None, end: datetime | None 
     if start: query = query.where(Appointment.starts_at < end if end else True, Appointment.ends_at > start)
     elif end: query = query.where(Appointment.starts_at < end)
     if room_id: query = query.where(Appointment.room_id == room_id)
+    if location_id: query = query.join(Room, Room.id == Appointment.room_id).where(Room.location_id == location_id, Room.clinic_id == user.clinic_id)
     if doctor_id: query = query.where(Appointment.doctor_id == doctor_id)
     if assistant_id: query = query.where(Appointment.assistant_id == assistant_id)
     if status_filter:
@@ -215,13 +225,22 @@ async def update_appointment(appointment_id: UUID, payload: AppointmentUpdate, d
                 PerformedProcedure.clinic_id == user.clinic_id,
             ).limit(1)
         )
-        if has_note or has_procedure:
+        # T11: documents (active or archived) keep the visit's patient identity. The appointment
+        # row is locked above (FOR UPDATE); T11 upload takes the same lock before saving.
+        has_document = await db.scalar(
+            select(ClinicalDocument.id).where(
+                ClinicalDocument.appointment_id == item.id,
+                ClinicalDocument.clinic_id == user.clinic_id,
+            ).limit(1)
+        )
+        if has_note or has_procedure or has_document:
             raise HTTPException(409, "Cannot change patient after clinical data has been recorded for this appointment")
     await refs(db, user.clinic_id, patient_id, doctor_id, assistant_id, room_id)
     if item.status in ACTIVE_STATUSES: await validate_slot(db, user.clinic_id, start, duration, doctor_id, room_id, assistant_id, item.id)
     for key in ("patient_id", "doctor_id", "assistant_id", "room_id", "duration_minutes", "appointment_type", "notes"):
         if key in data: setattr(item, key, data[key])
     item.starts_at = start; item.ends_at = appointment_end(start, duration); item.updated_at = utcnow(); add_history(db, item, user.id, "updated", previous); db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="appointment", entity_id=item.id, action="updated"))
+    await sync_appointment(db, item, user.id, previous)
     try: await db.commit()
     except IntegrityError as exc: await db.rollback(); raise HTTPException(409, "The selected doctor, room, or assistant is already booked") from exc
     await db.refresh(item); return await appointment_with_names(db, item)
@@ -266,6 +285,7 @@ async def update_status(appointment_id: UUID, payload: AppointmentStatus, db: As
     item.status = payload.status
     add_history(db, item, user.id, "status_changed", previous)
     db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="appointment", entity_id=item.id, action="status_changed"))
+    await sync_appointment(db, item, user.id, previous)
     try:
         await db.commit()
     except IntegrityError as exc:
@@ -280,6 +300,7 @@ async def reschedule(appointment_id: UUID, payload: RescheduleRequest, db: Async
     if item.status not in ACTIVE_STATUSES: raise HTTPException(409, "Only active appointments can be rescheduled")
     clinic, _ = await clinic_timezone(db, user.clinic_id); previous = history_payload(item); start = resolve_start(payload, clinic.timezone, item.starts_at); duration = payload.duration_minutes or item.duration_minutes; doctor_id = payload.doctor_id or item.doctor_id; room_id = payload.room_id or item.room_id; assistant_id = payload.assistant_id if payload.assistant_id is not None else item.assistant_id
     await refs(db, user.clinic_id, item.patient_id, doctor_id, assistant_id, room_id); await validate_slot(db, user.clinic_id, start, duration, doctor_id, room_id, assistant_id, item.id); item.starts_at = start; item.ends_at = appointment_end(start, duration); item.duration_minutes = duration; item.doctor_id = doctor_id; item.room_id = room_id; item.assistant_id = assistant_id; item.updated_at = utcnow(); add_history(db, item, user.id, "rescheduled", previous, payload.reason); db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="appointment", entity_id=item.id, action="rescheduled"))
+    await sync_appointment(db, item, user.id, previous)
     try: await db.commit()
     except IntegrityError as exc: await db.rollback(); raise HTTPException(409, "The new appointment slot is unavailable") from exc
     await db.refresh(item); return await appointment_with_names(db, item)
@@ -288,7 +309,14 @@ async def appointment_history(appointment_id: UUID, db: AsyncSession = Depends(g
     if not await db.scalar(select(Appointment.id).where(Appointment.id == appointment_id, Appointment.clinic_id == user.clinic_id)): raise HTTPException(404, "Appointment not found")
     return list((await db.scalars(select(AppointmentHistory).where(AppointmentHistory.appointment_id == appointment_id, AppointmentHistory.clinic_id == user.clinic_id).order_by(AppointmentHistory.occurred_at.desc()))).all())
 @rooms_router.get("", response_model=list[RoomResponse])
-async def list_rooms(db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))): return (await db.scalars(select(Room).where(Room.clinic_id == user.clinic_id).order_by(Room.is_active.desc(), Room.name))).all()
+async def list_rooms(location_id: UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))):
+    query = select(Room).where(Room.clinic_id == user.clinic_id)
+    if location_id:
+        from app.locations.models import ClinicLocation
+        if not await db.scalar(select(ClinicLocation.id).where(ClinicLocation.id == location_id, ClinicLocation.clinic_id == user.clinic_id)):
+            raise HTTPException(404, "Location not found")
+        query = query.where(Room.location_id == location_id)
+    return (await db.scalars(query.order_by(Room.is_active.desc(), Room.name))).all()
 @staff_router.get("/doctors", response_model=list[DoctorResponse])
 async def list_doctors(db: AsyncSession = Depends(get_db), user: User = Depends(require_roles(*ALL_STAFF))): return (await db.scalars(select(User).where(User.clinic_id == user.clinic_id, User.role.in_(["doctor", "clinic_manager", "administrator"]), User.is_active.is_(True)).order_by(User.full_name))).all()
 @availability_router.get("/working-hours", response_model=list[WorkingHoursResponse])

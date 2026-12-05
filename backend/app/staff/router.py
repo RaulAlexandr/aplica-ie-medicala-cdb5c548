@@ -4,16 +4,34 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.auth.service import get_current_user, hash_password, require_roles
-from app.database import Appointment, AuditEvent, StaffInvitation, User, get_db, utcnow
+from app.auth.access import (
+    MANAGEMENT,
+    MEDICAL_KEYS,
+    build_access,
+    locked_keys,
+    off_keys,
+    role_domains,
+)
+from app.auth.service import get_current_user, hash_password, require_roles, revoke_refresh_tokens
+from app.database import (
+    Appointment,
+    AuditEvent,
+    StaffAccessOverride,
+    StaffInvitation,
+    User,
+    get_db,
+    utcnow,
+)
 
 router = APIRouter(prefix="/staff", tags=["staff"])
 MANAGEMENT_ROLES = ("clinic_manager", "administrator")
 INVITABLE_ROLES = ("doctor", "assistant", "reception")
+STAFF_HISTORY_ACTIONS = ("created_from_invitation", "deactivated", "reactivated")
 ACTIVE_APPOINTMENT_STATUSES = ("scheduled", "confirmed", "arrived", "in_progress", "completed")
 INVITATION_DAYS = 3
 
@@ -45,8 +63,16 @@ class StaffResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class StaffHistoryEntry(BaseModel):
+    action: str
+    occurred_at: datetime
+    actor_id: UUID
+    actor_name: str | None
+
+
 class StaffDetailResponse(StaffResponse):
     upcoming_appointment_count: int
+    history: list[StaffHistoryEntry] = []
 
 
 class InvitationCreate(BaseModel):
@@ -104,7 +130,19 @@ async def get_staff(staff_id: UUID, user: User = Depends(get_current_user), db: 
     if not staff:
         raise HTTPException(404, "Staff member not found")
     upcoming = int(await db.scalar(select(func.count(Appointment.id)).where(Appointment.clinic_id == user.clinic_id, Appointment.starts_at > utcnow(), Appointment.status.in_(ACTIVE_APPOINTMENT_STATUSES), (Appointment.doctor_id == staff.id) | (Appointment.assistant_id == staff.id))) or 0)
-    return StaffDetailResponse.model_validate({**staff.__dict__, "upcoming_appointment_count": upcoming}, from_attributes=True)
+    history = await staff_history(db, staff) if user.role in MANAGEMENT_ROLES else []
+    return StaffDetailResponse.model_validate({**staff.__dict__, "upcoming_appointment_count": upcoming, "history": history}, from_attributes=True)
+
+
+async def staff_history(db: AsyncSession, staff: User) -> list[StaffHistoryEntry]:
+    actor = aliased(User)
+    rows = (await db.execute(
+        select(AuditEvent.action, AuditEvent.occurred_at, AuditEvent.actor_id, actor.full_name)
+        .join(actor, actor.id == AuditEvent.actor_id)
+        .where(AuditEvent.clinic_id == staff.clinic_id, AuditEvent.entity_type == "staff",
+               AuditEvent.entity_id == staff.id, AuditEvent.action.in_(STAFF_HISTORY_ACTIONS))
+        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id))).all()
+    return [StaffHistoryEntry(action=row[0], occurred_at=row[1], actor_id=row[2], actor_name=row[3]) for row in rows]
 
 
 @router.post("/invitations", response_model=InvitationResponse, status_code=201)
@@ -194,9 +232,85 @@ async def deactivate_staff(staff_id: UUID, user: User = Depends(require_invitati
     affected = (await db.scalars(select(Appointment).where(Appointment.clinic_id == user.clinic_id, Appointment.starts_at > utcnow(), Appointment.status.in_(ACTIVE_APPOINTMENT_STATUSES), (Appointment.doctor_id == staff.id) | (Appointment.assistant_id == staff.id)).order_by(Appointment.starts_at))).all()
     if affected:
         return StaffStatusResponse(staff=staff, affected_appointments=[{"id": str(item.id), "starts_at": item.starts_at.isoformat(), "status": item.status} for item in affected])
+    now = utcnow()
     staff.is_active = False
-    staff.deactivated_at = utcnow()
-    db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="staff", entity_id=staff.id, action="deactivated"))
+    staff.deactivated_at = now
+    # Sessions end with the deactivation and are never revived by a later reactivation.
+    await revoke_refresh_tokens(db, staff.id)
+    db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="staff", entity_id=staff.id, action="deactivated", occurred_at=now))
     await db.commit()
     await db.refresh(staff)
     return StaffStatusResponse(staff=staff, affected_appointments=[])
+
+
+@router.post("/{staff_id}/reactivate", response_model=StaffResponse)
+async def reactivate_staff(staff_id: UUID, user: User = Depends(require_invitation_manager), db: AsyncSession = Depends(get_db)) -> StaffResponse:
+    staff = await db.scalar(select(User).where(User.id == staff_id, User.clinic_id == user.clinic_id).with_for_update())
+    if not staff:
+        raise HTTPException(404, "Staff member not found")
+    if staff.id == user.id:
+        raise HTTPException(409, "You cannot reactivate your own account")
+    if staff.role in MANAGEMENT_ROLES:
+        raise HTTPException(409, "Manager and administrator accounts cannot be reactivated here")
+    if staff.is_active:
+        raise HTTPException(409, "Staff member is already active")
+    # deactivated_at stays as the session cutoff: tokens issued before it remain invalid.
+    staff.is_active = True
+    await revoke_refresh_tokens(db, staff.id)
+    db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="staff", entity_id=staff.id, action="reactivated", occurred_at=utcnow()))
+    await db.commit()
+    await db.refresh(staff)
+    return staff
+
+
+class AccessUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    domains: dict[str, StrictBool] = {}
+    medical: dict[str, StrictBool] = {}
+
+
+async def access_target(db: AsyncSession, manager: User, staff_id: UUID, for_update: bool = False) -> User:
+    query = select(User).where(User.id == staff_id, User.clinic_id == manager.clinic_id)
+    staff = await db.scalar(query.with_for_update() if for_update else query)  # row lock serializes concurrent edits
+    if not staff:
+        raise HTTPException(404, "Staff member not found")
+    return staff
+
+
+async def access_view(db: AsyncSession, manager: User, staff: User) -> dict:
+    editable = staff.role not in MANAGEMENT and staff.id != manager.id
+    return {"staff_id": str(staff.id), "role": staff.role, "editable": editable,
+            **build_access(staff.role, await off_keys(db, staff)), "locked": locked_keys(staff.role)}
+
+
+@router.get("/members/{staff_id}/access")
+async def get_staff_access(staff_id: UUID, user: User = Depends(require_invitation_manager), db: AsyncSession = Depends(get_db)) -> dict:
+    return await access_view(db, user, await access_target(db, user, staff_id))
+
+
+@router.put("/members/{staff_id}/access")
+async def update_staff_access(staff_id: UUID, payload: AccessUpdate, user: User = Depends(require_invitation_manager), db: AsyncSession = Depends(get_db)) -> dict:
+    staff = await access_target(db, user, staff_id, for_update=True)
+    if staff.role in MANAGEMENT or staff.id == user.id:
+        raise HTTPException(403, "Accesul acestui cont nu poate fi modificat")
+    allowed_domains, locked = set(role_domains(staff.role)), set(locked_keys(staff.role))
+    invalid = [key for key in payload.domains if key not in allowed_domains]
+    invalid += [key for key in payload.medical if key not in MEDICAL_KEYS]
+    if invalid:
+        raise HTTPException(422, f"Chei de acces necunoscute sau în afara rolului: {sorted(invalid)}")
+    changes = {**payload.domains, **payload.medical}
+    if locked & changes.keys():
+        raise HTTPException(422, f"Chei blocate: {sorted(locked & changes.keys())}")
+    off = await off_keys(db, staff)
+    for key, value in changes.items():
+        if value == (key not in off):
+            continue
+        if value:
+            await db.execute(delete(StaffAccessOverride).where(StaffAccessOverride.clinic_id == staff.clinic_id,
+                             StaffAccessOverride.user_id == staff.id, StaffAccessOverride.key == key))
+        else:
+            db.add(StaffAccessOverride(clinic_id=staff.clinic_id, user_id=staff.id, key=key, allowed=False))
+        old, new = ("off", "on") if value else ("on", "off")
+        db.add(AuditEvent(clinic_id=user.clinic_id, actor_id=user.id, entity_type="staff_access", entity_id=staff.id, action=f"{key}:{old}>{new}"))
+    await db.commit()
+    return await access_view(db, user, staff)

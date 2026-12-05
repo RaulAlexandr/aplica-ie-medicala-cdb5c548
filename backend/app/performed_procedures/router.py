@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.access import medical_allowed
 from app.auth.service import require_roles
 from app.database import (
     Appointment,
@@ -21,6 +22,7 @@ from app.database import (
     get_db,
     utcnow,
 )
+from app.procedures.locations import location_violation
 
 router = APIRouter(prefix="/performed-procedures", tags=["performed_procedures"])
 
@@ -210,6 +212,13 @@ class VisitSummaryResponse(BaseModel):
     unresolved_procedures: list[dict]
 
 
+PROCEDURE_DETAIL_FIELDS = ("notes", "tooth_fdi", "tooth_surface")  # F15 key procedure_details
+
+
+def _hidden_details() -> dict:
+    return {} if medical_allowed("procedure_details") else dict.fromkeys(PROCEDURE_DETAIL_FIELDS)
+
+
 def _response(procedure: PerformedProcedure, segments: list | None = None) -> PerformedProcedureResponse:
     # Calculate total duration from explicitly provided segments only
     # Avoid accessing procedure.segments in sync code to prevent lazy loading issues
@@ -221,6 +230,7 @@ def _response(procedure: PerformedProcedure, segments: list | None = None) -> Pe
     return PerformedProcedureResponse.model_validate(
         {
             **procedure.__dict__,
+            **_hidden_details(),
             "current_price": str(procedure.current_price) if procedure.current_price is not None else None,
             "procedure_base_price": str(procedure.procedure_base_price),
             "total_duration_seconds": total_duration,
@@ -495,6 +505,7 @@ async def get_procedure_revisions(
         PerformedProcedureRevisionResponse.model_validate(
             {
                 **r.__dict__,
+                **({"previous_value": None, "new_value": None} if r.field in _hidden_details() else {}),
                 "occurred_at": r.occurred_at.isoformat(),
             },
             from_attributes=True,
@@ -531,6 +542,11 @@ async def create_performed_procedure(
     catalog = await _validate_procedure_catalog_access(db, payload.procedure_catalog_id, user)
     if not catalog:
         raise HTTPException(422, "Procedure catalog not found or access denied")
+    if not catalog.is_active:
+        raise HTTPException(409, "Cannot create a performed procedure from an inactive catalog service")
+    violation = location_violation(catalog.allowed_location, catalog.code, payload.tooth_fdi, payload.tooth_surface)
+    if violation:
+        raise HTTPException(422, violation)
 
     # Check if appointment patient matches
     patient = await db.scalar(
@@ -591,9 +607,14 @@ async def start_procedure(
     if procedure.executed_by_id != user.id and user.role not in MANAGERS:
         raise HTTPException(403, "Only the executing doctor or manager can start this procedure")
 
-    # Validate transition
-    if procedure.status not in PROCEDURE_TRANSITIONS or "running" not in PROCEDURE_TRANSITIONS[procedure.status]:
+    # Start is only valid for a pending procedure.
+    if procedure.status != "pending":
         raise HTTPException(409, f"Cannot start procedure from status: {procedure.status}")
+
+    # Do not repair inconsistent historical segments implicitly.
+    existing_segments = await _get_active_segments(db, procedure_id)
+    if any(segment.ended_at is None for segment in existing_segments):
+        raise HTTPException(409, "Cannot start procedure with an open execution segment")
 
     # Check if executed_by doctor already has a running procedure
     has_running = await _check_doctor_has_running_procedure(db, procedure.executed_by_id, user.clinic_id, procedure_id)
@@ -722,9 +743,20 @@ async def resume_procedure(
     if procedure.executed_by_id != user.id and user.role not in MANAGERS:
         raise HTTPException(403, "Only the executing doctor or manager can resume this procedure")
 
-    # Validate transition
-    if procedure.status not in PROCEDURE_TRANSITIONS or "running" not in PROCEDURE_TRANSITIONS[procedure.status]:
+    # Resume is only valid for a paused procedure.
+    if procedure.status != "paused":
         raise HTTPException(409, f"Cannot resume procedure from status: {procedure.status}")
+
+    # Preserve legacy data as-is and reject a pause history that cannot be resumed safely.
+    existing_segments = await _get_active_segments(db, procedure_id)
+    open_segments = [segment for segment in existing_segments if segment.ended_at is None]
+    if (
+        len(open_segments) != 1
+        or not existing_segments
+        or existing_segments[-1] is not open_segments[0]
+        or open_segments[0].segment_type != SegmentType.PAUSE
+    ):
+        raise HTTPException(409, "Cannot resume procedure with inconsistent execution segments")
 
     # Check if executed_by doctor already has a running procedure
     has_running = await _check_doctor_has_running_procedure(db, procedure.executed_by_id, user.clinic_id, procedure_id)
@@ -848,6 +880,7 @@ async def cancel_procedure(
 
     # Update procedure status
     now = utcnow()
+    previous_status = procedure.status
     procedure.status = "cancelled"
     procedure.updated_at = now
 
@@ -859,17 +892,17 @@ async def cancel_procedure(
         action="cancelled"
     ))
 
-    if payload.notes:
-        db.add(PerformedProcedureRevision(
-            clinic_id=user.clinic_id,
-            performed_procedure_id=procedure.id,
-            actor_id=user.id,
-            field="status",
-            previous_value=procedure.status,
-            new_value="cancelled",
-            reason=payload.notes,
-            occurred_at=now
-        ))
+    # The status changed whether or not a reason was given, so the revision is always written.
+    db.add(PerformedProcedureRevision(
+        clinic_id=user.clinic_id,
+        performed_procedure_id=procedure.id,
+        actor_id=user.id,
+        field="status",
+        previous_value=previous_status,
+        new_value="cancelled",
+        reason=payload.notes or None,
+        occurred_at=now
+    ))
 
     await db.commit()
     await db.refresh(procedure)

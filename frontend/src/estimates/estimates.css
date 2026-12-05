@@ -1,0 +1,6 @@
+.estimates-page { padding: 1.5rem; }
+.estimates-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0; }
+.estimates-filters label { display: grid; gap: .35rem; }
+.estimates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1rem; }
+.estimates-grid .card { min-width: 0; overflow-wrap: anywhere; }
+.estimate-value { font-size: 1.35rem; font-weight: 700; }
